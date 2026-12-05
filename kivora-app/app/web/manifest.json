@@ -1,11 +1,11 @@
 {
-    "name": "kivora_app",
-    "short_name": "kivora_app",
+    "name": "Kivora",
+    "short_name": "Kivora",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0D9488",
+    "theme_color": "#0D9488",
+    "description": "Kivora: smart attendance and branch management.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

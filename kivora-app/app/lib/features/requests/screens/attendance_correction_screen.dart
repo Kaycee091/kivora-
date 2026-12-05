@@ -1,208 +1,211 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_components.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Member: ask for a missed check-out or wrong time to be corrected. The
+/// original record is kept; a manager approves the proposed times.
 class AttendanceCorrectionScreen extends StatefulWidget {
-  const AttendanceCorrectionScreen({super.key});
+  final String? recordId;
+  const AttendanceCorrectionScreen({super.key, this.recordId});
 
   @override
   State<AttendanceCorrectionScreen> createState() => _AttendanceCorrectionScreenState();
 }
 
 class _AttendanceCorrectionScreenState extends State<AttendanceCorrectionScreen> {
-  final TextEditingController _sessionCtrl = TextEditingController(text: 'General Session');
-  final TextEditingController _dateCtrl = TextEditingController();
-  final TextEditingController _timeCtrl = TextEditingController(text: '05:00 PM');
-  final TextEditingController _reasonCtrl = TextEditingController();
-  bool _isSubmitting = false;
+  List<AttendanceRecordModel>? _records;
+  String? _loadError;
+  AttendanceRecordModel? _selected;
+  TimeOfDay? _checkIn;
+  TimeOfDay? _checkOut;
+  final _reasonCtrl = TextEditingController();
+  bool _submitting = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    _dateCtrl.text = 'Today, ${now.day} ${months[now.month - 1]} ${now.year}';
+    _load();
   }
 
   @override
   void dispose() {
-    _sessionCtrl.dispose();
-    _dateCtrl.dispose();
-    _timeCtrl.dispose();
     _reasonCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handleSubmit() async {
-    final reason = _reasonCtrl.text.trim();
-    if (reason.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please state a reason for the correction.')),
-      );
+  Future<void> _load() async {
+    setState(() => _loadError = null);
+    try {
+      final recs = await KivoraService().fetchAttendance(mineOnly: true, limit: 60);
+      if (!mounted) return;
+      setState(() {
+        _records = recs;
+        _selected = recs.where((r) => r.id == widget.recordId).firstOrNull ?? (recs.isNotEmpty ? recs.first : null);
+        _resetTimes();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _loadError = 'Could not load your attendance records.');
+    }
+  }
+
+  void _resetTimes() {
+    final r = _selected;
+    _checkIn = r == null ? null : TimeOfDay.fromDateTime(r.signInTime);
+    _checkOut = r?.signOutTime == null ? null : TimeOfDay.fromDateTime(r!.signOutTime!);
+  }
+
+  DateTime? _onRecordDay(TimeOfDay? t) {
+    final r = _selected;
+    if (r == null || t == null) return null;
+    return DateTime(r.signInTime.year, r.signInTime.month, r.signInTime.day, t.hour, t.minute);
+  }
+
+  Future<void> _submit() async {
+    final r = _selected;
+    setState(() => _error = null);
+    if (r == null) return;
+    final proposedIn = _onRecordDay(_checkIn);
+    final proposedOut = _onRecordDay(_checkOut);
+    final inChanged =
+        proposedIn != null && (proposedIn.hour != r.signInTime.hour || proposedIn.minute != r.signInTime.minute);
+    final outChanged = proposedOut != null &&
+        (r.signOutTime == null ||
+            proposedOut.hour != r.signOutTime!.hour ||
+            proposedOut.minute != r.signOutTime!.minute);
+    if (!inChanged && !outChanged) {
+      setState(() => _error = 'Change the check-in or check-out time you want corrected.');
       return;
     }
-
-    setState(() => _isSubmitting = true);
-
+    setState(() => _submitting = true);
     try {
-      if (AuthService().isLiveMode) {
-        final client = Supabase.instance.client;
-        final userId = AuthService().currentUserId;
-        if (userId == null) throw Exception('No active user session');
-
-        final recs = await client
-            .from('attendance_records')
-            .select('id')
-            .eq('user_id', userId)
-            .order('check_in_time', ascending: false)
-            .limit(1);
-
-        if (recs.isNotEmpty) {
-          final recId = recs.first['id'];
-          await client.from('correction_requests').insert({
-            'attendance_record_id': recId,
-            'user_id': userId,
-            'reason': reason,
-            'status': 'pending',
-          });
-        }
-      } else {
-        await Future.delayed(const Duration(milliseconds: 400));
-      }
-
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Attendance correction request submitted to branch manager.'),
-            backgroundColor: Color(0xFF0D9488),
-          ),
-        );
-        context.push('/member/requests');
-      }
+      await BranchDataService().submitCorrection(
+        attendanceRecordId: r.id,
+        proposedCheckIn: inChanged ? proposedIn : null,
+        proposedCheckOut: outChanged ? proposedOut : null,
+        reason: _reasonCtrl.text,
+      );
+      if (!mounted) return;
+      showKivoraSnack(context, 'Correction request sent to your branch manager.');
+      context.go('/member/requests');
     } catch (e) {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Submission error: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
-      }
+      if (mounted) setState(() => _error = kErrorText(e, 'Could not submit the correction request.'));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Attendance Correction',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Missed Check-Out Correction',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Submit an auditable correction request if you missed check-in/out.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 24),
-
-              const Text('Session Name', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _sessionCtrl,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              const Text('Session Date', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _dateCtrl,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              const Text('Proposed Check-Out Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _timeCtrl,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              const Text('Reason / Explanation', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _reasonCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: 'State reason for missed check-out...',
-                  hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF0D9488), width: 2)),
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _isSubmitting ? null : _handleSubmit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: _isSubmitting
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Text('Submit Correction', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Attendance Correction',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/requests')),
+      body: SafeArea(child: _body()),
     );
   }
+
+  Widget _body() {
+    if (!AuthService().isLiveMode) {
+      return const KivoraEmptyView(
+        icon: Icons.edit_calendar_outlined,
+        title: 'Available with a live account',
+        message: 'Corrections apply to attendance stored on the Kivora server.',
+      );
+    }
+    if (_loadError != null) return KivoraErrorView(message: _loadError!, onRetry: _load);
+    if (_records == null) return const KivoraLoadingView();
+    if (_records!.isEmpty) {
+      return const KivoraEmptyView(
+        icon: Icons.history_toggle_off,
+        title: 'No attendance to correct',
+        message: 'Corrections can be requested for attendance you have recorded.',
+      );
+    }
+    final r = _selected!;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(tr('Which record?'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textSecondary)),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          value: r.id,
+          isExpanded: true,
+          decoration: InputDecoration(border: OutlineInputBorder(), filled: true, fillColor: KivoraColors.surface),
+          items: _records!
+              .map((rec) => DropdownMenuItem(
+                    value: rec.id,
+                    child: Text('${kFormatShortDate(rec.signInTime)} · ${rec.verificationMethod}',
+                        overflow: TextOverflow.ellipsis),
+                  ))
+              .toList(),
+          onChanged: (id) => setState(() {
+            _selected = _records!.firstWhere((x) => x.id == id);
+            _resetTimes();
+          }),
+        ),
+        const SizedBox(height: 16),
+        KivoraCard(
+          child: Column(children: [
+            KivoraInfoRow(icon: Icons.login, label: 'Recorded check-in', value: kFormatTime(r.signInTime)),
+            KivoraInfoRow(
+                icon: Icons.logout,
+                label: 'Recorded check-out',
+                value: r.signOutTime == null ? 'Missing' : kFormatTime(r.signOutTime!)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        Text(tr('Corrected times'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textSecondary)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: _timeButton('Check-in', _checkIn, (t) => setState(() => _checkIn = t))),
+          const SizedBox(width: 12),
+          Expanded(child: _timeButton('Check-out', _checkOut, (t) => setState(() => _checkOut = t))),
+        ]),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _reasonCtrl,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: InputDecoration(
+            labelText: 'Reason',
+            hintText: 'e.g. I forgot to check out when I left at 4:30 PM',
+            border: OutlineInputBorder(),
+            filled: true,
+            fillColor: KivoraColors.surface,
+          ),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(_error!, style: TextStyle(color: KivoraColors.error, fontWeight: FontWeight.w600)),
+          ),
+        Text(tr('Your original record is kept. The change only applies if a manager approves it.'),
+            style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+        const SizedBox(height: 16),
+        KivoraButton(text: 'Submit Correction', isLoading: _submitting, onPressed: _submitting ? null : _submit),
+      ],
+    );
+  }
+
+  Widget _timeButton(String label, TimeOfDay? value, ValueChanged<TimeOfDay> onPicked) => OutlinedButton(
+        style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14), backgroundColor: KivoraColors.surface),
+        onPressed: () async {
+          final t = await showTimePicker(context: context, initialTime: value ?? TimeOfDay.now());
+          if (t != null) onPicked(t);
+        },
+        child: Column(children: [
+          Text(label, style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+          const SizedBox(height: 2),
+          Text(value?.format(context) ?? 'Set time',
+              style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+        ]),
+      );
 }

@@ -1,229 +1,142 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/services/auth_service.dart';
-import '../../../core/services/kivora_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Class information (M23): overview, upcoming sessions and attendance.
 class ClassInfoScreen extends StatefulWidget {
   final String classId;
-  const ClassInfoScreen({super.key, this.classId = 'cs-201'});
+  const ClassInfoScreen({super.key, required this.classId});
 
   @override
   State<ClassInfoScreen> createState() => _ClassInfoScreenState();
 }
 
 class _ClassInfoScreenState extends State<ClassInfoScreen> {
-  int _selectedTabIndex = 0; // 0: Overview, 1: Schedule, 2: Students
+  final _data = BranchDataService();
+  late Future<ClassItem?> _class;
+
+  @override
+  void initState() {
+    super.initState();
+    _class = _data.fetchClass(widget.classId);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Class Information',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Header summary
-            Container(
-              width: double.infinity,
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text(
-                    'Computer Science 201',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'CS 201 • Department of Computer Science',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                ],
-              ),
-            ),
-
-            // Tabs
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-              child: Row(
-                children: [
-                  _buildTab('Overview', 0),
-                  const SizedBox(width: 8),
-                  _buildTab('Schedule', 1),
-                  const SizedBox(width: 8),
-                  _buildTab('Students', 2),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: Color(0xFFE2E8F0)),
-
-            // Content
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: _selectedTabIndex == 0
-                  ? _buildOverviewTab()
-                  : _selectedTabIndex == 1
-                      ? _buildScheduleTab()
-                      : _buildStudentsTab(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTab(String title, int index) {
-    final isSelected = _selectedTabIndex == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTabIndex = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: isSelected ? Colors.white : const Color(0xFF64748B),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOverviewTab() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        children: [
-          _buildInfoItem(Icons.class_outlined, 'Class Name', 'Computer Science 201'),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-          _buildInfoItem(Icons.domain, 'Department', 'Computer Science'),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-          _buildInfoItem(Icons.school_outlined, 'Level', 'Year 2'),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-          _buildInfoItem(Icons.meeting_room_outlined, 'Room', 'Block B - Room 203'),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-          _buildInfoItem(Icons.person_outline, 'Lecturer', 'Dr. Samuel Adeyemi'),
-          const Divider(height: 24, color: Color(0xFFF1F5F9)),
-          _buildInfoItem(
-            Icons.description_outlined,
-            'Description',
-            'Introduction to computer systems, data structures, algorithm design and problem solving methodologies.',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScheduleTab() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        children: const [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.access_time, color: Color(0xFF0D9488)),
-            title: Text('Monday: 08:00 AM – 10:00 AM', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-            subtitle: Text('Block B - Room 203', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-          ),
-          Divider(color: Color(0xFFF1F5F9)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.access_time, color: Color(0xFF0D9488)),
-            title: Text('Wednesday: 08:00 AM – 10:00 AM', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-            subtitle: Text('Block B - Room 203', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStudentsTab() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Builder(
-        builder: (context) {
-          if (AuthService().isDemoMode) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text('Enrolled Roster (Demo)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                SizedBox(height: 12),
-                Text('Sarah Johnson • STU00123\nJames Wilson • STU00124\nDavid Wilson • STU00125', style: TextStyle(fontSize: 12, height: 1.6, color: Color(0xFF475569))),
-              ],
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Class Information',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/schedule')),
+      body: FutureBuilder<ClassItem?>(
+        future: _class,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const KivoraLoadingView();
+          if (snap.hasError) {
+            return KivoraErrorView(
+              message: kErrorText(snap.error!),
+              onRetry: () => setState(() => _class = _data.fetchClass(widget.classId)),
             );
           }
-          final members = KivoraService().members;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Enrolled Roster (${members.length} Members)', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              if (members.isEmpty)
-                const Text('No members currently assigned to this class roster.', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)))
-              else
-                Text(
-                  members.take(5).map((m) => '${m.name} • ${m.role}').join('\n'),
-                  style: const TextStyle(fontSize: 12, height: 1.6, color: Color(0xFF475569)),
-                ),
-            ],
+          final c = snap.data;
+          if (c == null) {
+            return const KivoraEmptyView(icon: Icons.class_outlined, title: 'Class not found');
+          }
+          return DefaultTabController(
+            length: 3,
+            child: Column(children: [
+              Container(
+                width: double.infinity,
+                color: KivoraColors.surface,
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(c.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  if (c.departmentName != null)
+                    Text(c.departmentName!, style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                  TabBar(
+                    labelColor: KivoraColors.primary,
+                    indicatorColor: KivoraColors.primary,
+                    unselectedLabelColor: KivoraColors.textSecondary,
+                    tabs: [Tab(text: 'Overview'), Tab(text: 'Schedule'), Tab(text: 'Attendance')],
+                  ),
+                ]),
+              ),
+              Expanded(
+                child: TabBarView(children: [
+                  ListView(padding: const EdgeInsets.all(20), children: [
+                    KivoraCard(
+                      child: Column(children: [
+                        KivoraInfoRow(icon: Icons.class_outlined, label: 'Class', value: c.name),
+                        KivoraInfoRow(icon: Icons.meeting_room_outlined, label: 'Room', value: c.room ?? 'Not set'),
+                        KivoraInfoRow(
+                            icon: Icons.account_tree_outlined,
+                            label: 'Department',
+                            value: c.departmentName ?? 'Not set'),
+                        KivoraInfoRow(
+                            icon: Icons.person_outline, label: 'Instructor', value: c.instructorName ?? 'Not assigned'),
+                      ]),
+                    ),
+                  ]),
+                  KivoraAsyncList<SessionItem>(
+                    load: () => _data.fetchSessions(c.branchId,
+                        classId: c.id, from: DateTime.now().subtract(const Duration(days: 1))),
+                    refreshOn: _data,
+                    empty: const KivoraEmptyView(
+                        icon: Icons.event_busy,
+                        title: 'No upcoming sessions',
+                        message: 'Sessions for this class will appear here.'),
+                    builder: (context, items, _) => ListView.separated(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, i) {
+                        final s = items[i];
+                        return KivoraCard(
+                          child: Row(children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(kFormatDate(s.startTime), style: const TextStyle(fontWeight: FontWeight.bold)),
+                                Text(
+                                    '${kFormatTime(s.startTime)} – ${kFormatTime(s.endTime)}'
+                                    '${(s.room ?? c.room) != null ? ' · ${s.room ?? c.room}' : ''}',
+                                    style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                              ]),
+                            ),
+                            KivoraStatusPill(status: s.status),
+                          ]),
+                        );
+                      },
+                    ),
+                  ),
+                  KivoraAsyncList<MapEntry<PersonRef, int>>(
+                    load: () => _data.fetchClassAttendees(c.id),
+                    empty: const KivoraEmptyView(
+                      icon: Icons.groups_outlined,
+                      title: 'No attendance yet',
+                      message: 'People who attend this class\'s sessions are listed here.',
+                    ),
+                    builder: (context, items, _) => ListView.separated(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) => KivoraCard(
+                        child: Row(children: [
+                          KivoraAvatar(name: items[i].key.name, radius: 18),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(items[i].key.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                          Text('${items[i].value} session${items[i].value == 1 ? '' : 's'}',
+                              style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ]),
           );
         },
       ),
-    );
-  }
-
-  Widget _buildInfoItem(IconData icon, String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: const Color(0xFF0D9488)),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            SizedBox(
-              width: 250,
-              child: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

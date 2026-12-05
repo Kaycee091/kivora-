@@ -56,13 +56,13 @@ void main() {
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'John Doe');
       await tester.enterText(fields.at(1), 'invalid-email-format');
-      await tester.enterText(fields.at(2), '123'); // < 6 chars
+      await tester.enterText(fields.at(2), '123'); // < 8 chars
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Account'));
       await tester.pumpAndSettle();
 
       expect(find.text('Please enter a valid email address'), findsOneWidget);
-      expect(find.text('Password must be at least 6 characters'), findsOneWidget);
+      expect(find.text('Password must be at least 8 characters'), findsOneWidget);
     });
 
     testWidgets('Empty sign-in submission is blocked', (WidgetTester tester) async {
@@ -80,8 +80,15 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Please enter your email or student ID'), findsOneWidget);
+      expect(find.text('Enter your email or 6-digit member ID.'), findsOneWidget);
       expect(find.text('Please enter your password'), findsOneWidget);
+
+      // Something that is neither an email nor a 6-digit member ID is refused.
+      await tester.enterText(find.byKey(const Key('sign-in-identifier')), '12345');
+      await tester.enterText(find.byKey(const Key('sign-in-password')), 'whatever1');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address or a 6-digit member ID.'), findsOneWidget);
     });
   });
 
@@ -114,12 +121,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
 
-      expect(find.text('Invalid, inactive, or expired invitation code. Please check with your branch manager.'), findsOneWidget);
+      expect(find.text('Invalid, inactive, or expired invitation code. Please check with your branch manager.'),
+          findsOneWidget);
       // Remains on invitation code page
       expect(find.text('Enter Branch Invitation Code'), findsOneWidget);
     });
 
-    testWidgets('Valid invitation code reveals only associated branch and renders dynamic ID form', (WidgetTester tester) async {
+    testWidgets('Valid invitation code reveals only associated branch and renders dynamic ID form',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -153,6 +162,11 @@ void main() {
       expect(find.text('West Campus'), findsOneWidget);
       expect(find.text('Full Name *'), findsOneWidget);
       expect(find.text('Email Address *'), findsOneWidget);
+
+      // Fill the fields the applicant must type in (nothing is prefilled with sample data).
+      await tester.enterText(find.widgetWithText(TextField, 'Enter phone number'), '+234 801 234 5678');
+      await tester.enterText(find.widgetWithText(TextField, 'Enter student / employee id'), 'KIV-2026-0891');
+      await tester.pumpAndSettle();
 
       // Step 4: Submit Application
       await tester.tap(find.widgetWithText(ElevatedButton, 'Submit Application'));
@@ -189,7 +203,8 @@ void main() {
       final appId = app.id;
 
       // Open manager membership requests screen
-      KivoraService().setCurrentUser(email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
+      KivoraService().setCurrentUser(
+          email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
       appRouter.go('/manager/requests/membership');
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
@@ -217,7 +232,8 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      KivoraService().setCurrentUser(email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
+      KivoraService().setCurrentUser(
+          email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
       appRouter.go('/manager/settings/id-form');
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
@@ -251,7 +267,8 @@ void main() {
   });
 
   group('Section 5: Attendance Log & Clickable Member Profiles', () {
-    testWidgets('Attendance log displays member name and real timestamps without Present/Late/Absent', (WidgetTester tester) async {
+    testWidgets('Attendance log displays member name and real timestamps without Present/Late/Absent',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -259,7 +276,8 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      KivoraService().setCurrentUser(email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
+      KivoraService().setCurrentUser(
+          email: 'manager@kivora.org', name: 'Branch Manager', role: 'manager', branchId: 'branch-west');
       appRouter.go('/manager/attendance/logs');
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
@@ -281,7 +299,15 @@ void main() {
       // Verify Full Member Identification Profile Screen
       expect(find.text('Member Profile'), findsOneWidget);
       expect(find.text('Alex Johnson'), findsWidgets);
-      expect(find.text('Identification Details'), findsOneWidget);
+      // Admin sections: Activities, Attendance, Member ID and Documents.
+      for (final tab in ['Activities', 'Attendance', 'Member ID', 'Documents']) {
+        expect(find.widgetWithText(Tab, tab), findsOneWidget);
+      }
+      // Deactivate has been replaced by Remove.
+      expect(find.text('Deactivate'), findsNothing);
+      await tester.tap(find.widgetWithText(Tab, 'Documents'));
+      await tester.pumpAndSettle();
+      expect(find.text('Identification details'), findsOneWidget);
       expect(find.text('alex.johnson@kivora.edu.ng'), findsOneWidget);
       expect(find.text('KIV-2026-0891'), findsOneWidget);
     });

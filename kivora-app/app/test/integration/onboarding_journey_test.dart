@@ -15,7 +15,8 @@ void main() {
     appRouter.go('/welcome');
   });
 
-  testWidgets('Test A: Complete Member Onboarding Journey (Invitation Code -> Dynamic Form -> Waiting -> Approval)', (WidgetTester tester) async {
+  testWidgets('Test A: Complete Member Onboarding Journey (Invitation Code -> Dynamic Form -> Waiting -> Approval)',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -44,13 +45,6 @@ void main() {
     await tester.enterText(textFields.at(2), 'SecurePass123!');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create Account'));
     await tester.pumpAndSettle();
-
-    // If live email backend is not configured, tap Continue in Demo Mode
-    final demoBtn = find.text('Continue in Demo Mode (Offline Preview)');
-    if (demoBtn.evaluate().isNotEmpty) {
-      await tester.tap(demoBtn);
-      await tester.pumpAndSettle();
-    }
 
     // 4. Verify Email Verification Screen
     expect(find.text('Verify your email address'), findsOneWidget);
@@ -102,6 +96,11 @@ void main() {
     // 10. Verify Configured Identification Form
     expect(find.text('Identification Details'), findsOneWidget);
     expect(find.text('Full Name *'), findsOneWidget);
+
+    // Fill the fields the applicant must type in (nothing is prefilled with sample data).
+    await tester.enterText(find.widgetWithText(TextField, 'Enter phone number'), '+234 801 234 5678');
+    await tester.enterText(find.widgetWithText(TextField, 'Enter student / employee id'), 'KIV-2026-0891');
+    await tester.pumpAndSettle();
 
     // Submit Application
     await tester.tap(find.widgetWithText(ElevatedButton, 'Submit Application'));

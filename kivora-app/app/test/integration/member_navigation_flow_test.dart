@@ -14,7 +14,8 @@ void main() {
     appRouter.go('/welcome');
   });
 
-  testWidgets('End-to-End User Journey: Welcome -> Sign In -> Home -> Check In -> History', (WidgetTester tester) async {
+  testWidgets('End-to-End User Journey: Welcome -> Sign In -> Home -> Check In -> History',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -37,7 +38,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Sign In Screen
-    expect(find.text('Welcome back! Please sign in to your account.'), findsOneWidget);
+    expect(find.text('Welcome back! Sign in with your email or member ID.'), findsOneWidget);
 
     // 3. Enter credentials and submit
     await tester.enterText(find.byType(TextField).first, 'alex.johnson@kivora.edu.ng');
@@ -61,22 +62,25 @@ void main() {
 
     // Verify Check In Screen
     expect(find.text('Ready for verification'), findsOneWidget);
-    expect(find.text('Location (GPS)'), findsOneWidget);
-    expect(find.text('Wi-Fi Network'), findsOneWidget);
-    expect(find.text('Biometric'), findsOneWidget);
+    // Only the methods this branch turned on are listed. The test branch has
+    // no geofence, so it falls back to fingerprint only.
+    expect(find.text('Fingerprint'), findsOneWidget);
+    expect(find.text('Location (GPS)'), findsNothing);
+    expect(find.text('Branch Wi-Fi'), findsNothing);
 
     // 6. Start Verification
-    await tester.tap(find.text('Start Verification'));
-    // Advance timers for step 1 (GPS), step 2 (Wi-Fi), step 3 (Biometric), and transition
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Check In'));
+    // Location and biometric plugins are unavailable in tests; demo mode still records
+    // Plugin calls (GPS, biometrics) resolve on real async time, not the fake clock.
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     // Verify Verification Result Screen
     expect(find.text('Verification Successful!'), findsOneWidget);
-    expect(find.text("Your attendance has been recorded for today's session."), findsOneWidget);
+    expect(find.textContaining("Your attendance has been recorded for today's session"), findsOneWidget);
     expect(find.text('View Details'), findsOneWidget);
     expect(find.text('Back to Dashboard'), findsOneWidget);
 
@@ -125,6 +129,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.person).last);
     await tester.pumpAndSettle();
     expect(find.text('Profile'), findsWidgets);
-    expect(find.text('Personal Information'), findsOneWidget);
+    expect(find.text('Member ID'), findsOneWidget);
+    expect(find.text('Edit Profile'), findsOneWidget);
   });
 }

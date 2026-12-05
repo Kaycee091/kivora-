@@ -30,7 +30,8 @@ void main() {
       expect(KivoraService.isManagementRole(null), isFalse);
     });
 
-    testWidgets('Active branch_manager assignment navigates directly to Manager Dashboard', (WidgetTester tester) async {
+    testWidgets('Active branch_manager assignment navigates directly to Manager Dashboard',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -110,7 +111,8 @@ void main() {
       expect(find.text('Branch & Membership Choice'), findsNothing);
     });
 
-    testWidgets('Manager Dash button on Branch Gateway functions and routes authorized manager', (WidgetTester tester) async {
+    testWidgets('Manager Dash button on Branch Gateway functions and routes authorized manager',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -144,7 +146,8 @@ void main() {
       expect(find.text('Registered Members'), findsOneWidget);
     });
 
-    testWidgets('Member routing is preserved: unassigned member continues through member gateway flow', (WidgetTester tester) async {
+    testWidgets('Member routing is preserved: unassigned member continues through member gateway flow',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {

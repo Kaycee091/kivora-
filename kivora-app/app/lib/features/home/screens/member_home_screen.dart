@@ -1,8 +1,18 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/kivora_theme.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/services/branch_profile_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/utils/greeting.dart';
+import '../../../core/widgets/announcement_card.dart';
+import '../../../core/widgets/branch_header.dart';
+import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/permissions_intro_card.dart';
 
 class MemberHomeScreen extends StatefulWidget {
   const MemberHomeScreen({super.key});
@@ -13,88 +23,116 @@ class MemberHomeScreen extends StatefulWidget {
 
 class _MemberHomeScreenState extends State<MemberHomeScreen> {
   int _bottomNavIndex = 0;
+  DateTime _now = DateTime.now();
+  Timer? _clock;
+  List<AnnouncementItem> _recent = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    // Load this member's recent attendance so today's card reflects the server.
+    _loadAttendance();
+    _loadAnnouncements();
+    BranchDataService().addListener(_loadAnnouncements);
+    ProfileService().load().then<void>((_) {}, onError: (Object e) => debugPrint('[Kivora] profile load failed: $e'));
+    // The greeting follows the local clock while the screen is open.
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    BranchDataService().removeListener(_loadAnnouncements);
+    super.dispose();
+  }
+
+  /// Announcements from the last 24 hours for this member's audience.
+  Future<void> _loadAnnouncements() async {
+    final branchId = KivoraService().currentBranchId;
+    if (branchId == null) return;
+    try {
+      final all = await BranchDataService().fetchAnnouncements(branchId, limit: 20);
+      final now = DateTime.now();
+      final recent = all.where((a) => a.isRecent(now) && (a.targetRole == 'all' || a.targetRole == 'member')).toList();
+      if (mounted) setState(() => _recent = recent);
+    } catch (e) {
+      debugPrint('[Kivora] Could not load announcements: $e');
+    }
+  }
+
+  Future<void> _loadAttendance() async {
+    try {
+      await KivoraService().fetchAttendance(mineOnly: true, limit: 30);
+      if (mounted) setState(() {});
+    } catch (e) {
+      debugPrint('[Kivora] Could not load attendance: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Bar with Greeting, Role Switcher & Avatar
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: KivoraColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Center(
-                          child: Text('K', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Text('Kivora', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
-                    ],
+              BranchHeader(actions: [
+                IconButton(
+                  icon: Icon(Icons.chat_bubble_outline, color: KivoraColors.textPrimary),
+                  tooltip: tr('Messages'),
+                  onPressed: () => showMessagesMenu(context, manager: false),
+                ),
+                IconButton(
+                  icon: Icon(Icons.notifications_none, color: KivoraColors.textPrimary),
+                  tooltip: tr('Notifications'),
+                  onPressed: () => context.push('/member/notifications'),
+                ),
+                GestureDetector(
+                  onTap: () => context.push('/member/profile'),
+                  child: ListenableBuilder(
+                    listenable: ProfileService(),
+                    builder: (context, _) {
+                      final p = ProfileService().profile;
+                      return KivoraAvatar(
+                        name: p?.fullName ?? KivoraService().currentUserName,
+                        imageUrl: p?.avatarUrl,
+                        radius: 18,
+                      );
+                    },
                   ),
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.swap_horiz, color: Color(0xFF64748B)),
-                        tooltip: 'Switch to Branch Manager View',
-                        onPressed: () => context.go('/manager/dashboard'),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.notifications_none, color: KivoraColors.textPrimary),
-                        tooltip: 'Notifications',
-                        onPressed: () => context.push('/member/notifications'),
-                      ),
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: () => context.push('/member/profile'),
-                        child: const CircleAvatar(
-                          radius: 18,
-                          backgroundColor: KivoraColors.primaryLight,
-                          child: Icon(Icons.person, color: KivoraColors.primary, size: 22),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ]),
               const SizedBox(height: 16),
 
-              // User Title & Branch
+              // Greeting, name & branch
               GestureDetector(
                 onTap: () => context.push('/member/profile'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Good morning,', style: TextStyle(fontSize: 14, color: KivoraColors.textSecondary)),
+                    Text('${greetingFor(_now)},', style: TextStyle(fontSize: 14, color: KivoraColors.textSecondary)),
                     Text(
                       KivoraService().currentUserName.isNotEmpty
                           ? KivoraService().currentUserName
                           : (KivoraService().currentUserEmail.isNotEmpty
                               ? KivoraService().currentUserEmail.split('@').first
                               : 'Member'),
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                     ),
-                    Builder(
-                      builder: (context) {
+                    ListenableBuilder(
+                      listenable: BranchProfileService(),
+                      builder: (context, _) {
                         final branchId = KivoraService().currentBranchId;
                         final branch = branchId != null ? KivoraService().getBranchById(branchId) : null;
-                        final displayBranch = branch != null ? 'Student • ${branch.name}' : 'Student • Member';
+                        final name = BranchProfileService().current?.shownName ?? branch?.name;
                         return Text(
-                          displayBranch,
-                          style: const TextStyle(fontSize: 13, color: KivoraColors.primary, fontWeight: FontWeight.w600),
+                          name != null ? 'Student • $name' : 'Student • Member',
+                          style: TextStyle(fontSize: 13, color: KivoraColors.primary, fontWeight: FontWeight.w600),
                         );
                       },
                     ),
@@ -103,30 +141,32 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
               ),
               const SizedBox(height: 20),
 
+              const PermissionsIntroCard(),
+
               // Inspirational Banner
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF0F766E), Color(0xFF0D9488)],
+                  gradient: LinearGradient(
+                    colors: [KivoraColors.primaryDark, KivoraColors.primary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF0D9488).withOpacity(0.2),
+                      color: KivoraColors.primary.withValues(alpha: 0.2),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Every presence\nbuilds a better\ntomorrow.',
+                      tr('Every presence\nbuilds a better\ntomorrow.'),
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -162,7 +202,8 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                     final hour = rawHour.toString().padLeft(2, '0');
                     final min = todayRecord.signInTime.minute.toString().padLeft(2, '0');
                     final ampm = todayRecord.signInTime.hour >= 12 ? 'PM' : 'AM';
-                    timeStr = 'Checked in $hour:$min $ampm • Verified';
+                    final review = todayRecord.verificationStatus == 'passed' ? 'Verified' : 'Pending review';
+                    timeStr = 'Checked in $hour:$min $ampm • $review';
                   }
 
                   return GestureDetector(
@@ -176,12 +217,12 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: KivoraColors.surface,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: KivoraColors.border),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.02),
+                            color: Colors.black.withValues(alpha: 0.02),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -192,12 +233,12 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: isPresent ? KivoraColors.successSurface : const Color(0xFFFFFBEB),
+                              color: isPresent ? KivoraColors.successSurface : KivoraColors.warningSurface,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               isPresent ? Icons.check_circle : Icons.schedule,
-                              color: isPresent ? KivoraColors.success : const Color(0xFFF59E0B),
+                              color: isPresent ? KivoraColors.success : KivoraColors.warning,
                               size: 24,
                             ),
                           ),
@@ -206,39 +247,60 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text("Today's Attendance", style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+                                Text("Today's Attendance",
+                                    style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
                                 const SizedBox(height: 2),
                                 Text(
                                   isPresent ? "Present" : "Not Checked In",
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
+                                  style: TextStyle(
+                                      fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                 ),
                                 Text(
                                   timeStr,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: isPresent ? KivoraColors.success : const Color(0xFFB45309),
+                                    color: isPresent ? KivoraColors.success : KivoraColors.warning,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+                          Icon(Icons.chevron_right, color: KivoraColors.textMuted),
                         ],
                       ),
                     ),
                   );
                 },
               ),
+              if (_recent.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(tr('Announcements'),
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+                    TextButton(
+                      onPressed: () => context.push('/member/announcements'),
+                      child: Text(tr('See all'),
+                          style: TextStyle(fontSize: 13, color: KivoraColors.primary, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                for (final a in _recent.take(3))
+                  Padding(padding: const EdgeInsets.only(bottom: 10), child: AnnouncementCard(item: a)),
+              ],
               const SizedBox(height: 24),
 
               // Quick Actions Grid Header & Link
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+                  Text(tr('Quick Actions'),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
                   TextButton(
                     onPressed: () => context.push('/member/search'),
-                    child: const Text('View All', style: TextStyle(fontSize: 13, color: KivoraColors.primary, fontWeight: FontWeight.bold)),
+                    child: Text(tr('View All'),
+                        style: TextStyle(fontSize: 13, color: KivoraColors.primary, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -278,16 +340,28 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                     onTap: () => context.push('/member/digital-id'),
                   ),
                   _QuickActionCard(
-                    title: 'Request Leave',
-                    icon: Icons.event_note_outlined,
+                    title: 'Members',
+                    icon: Icons.groups_outlined,
                     color: Colors.orange,
-                    onTap: () => context.push('/member/requests/leave/new'),
+                    onTap: () => context.push('/member/members'),
                   ),
                   _QuickActionCard(
-                    title: 'My Profile',
-                    icon: Icons.person_outline,
+                    title: 'Timetable',
+                    icon: Icons.view_week_outlined,
+                    color: Colors.cyan,
+                    onTap: () => context.push('/member/timetable'),
+                  ),
+                  _QuickActionCard(
+                    title: tr('Branch chat'),
+                    icon: Icons.forum_outlined,
+                    color: Colors.green,
+                    onTap: () => context.push('/chat'),
+                  ),
+                  _QuickActionCard(
+                    title: 'Message an admin',
+                    icon: Icons.mail_outline,
                     color: Colors.purple,
-                    onTap: () => context.push('/member/profile'),
+                    onTap: () => context.push('/messages'),
                   ),
                 ],
               ),
@@ -307,11 +381,11 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
           if (index == 2) context.push('/member/attendance/history');
           if (index == 3) context.push('/member/profile');
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.calendar_month), label: 'Schedule'),
-          BottomNavigationBarItem(icon: Icon(Icons.history), label: 'History'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.home), label: tr('Home')),
+          BottomNavigationBarItem(icon: const Icon(Icons.calendar_month), label: tr('Schedule')),
+          BottomNavigationBarItem(icon: const Icon(Icons.history), label: tr('History')),
+          BottomNavigationBarItem(icon: const Icon(Icons.person), label: tr('Profile')),
         ],
       ),
     );
@@ -339,12 +413,12 @@ class _QuickActionCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: KivoraColors.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: KivoraColors.border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.02),
+              color: Colors.black.withValues(alpha: 0.02),
               blurRadius: 4,
               offset: const Offset(0, 1),
             ),
@@ -358,7 +432,7 @@ class _QuickActionCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
                 color: KivoraColors.textPrimary,

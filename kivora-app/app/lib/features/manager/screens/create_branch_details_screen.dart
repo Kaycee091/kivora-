@@ -1,6 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class CreateBranchDetailsScreen extends StatefulWidget {
   final Map<String, dynamic>? initialData;
@@ -116,17 +118,17 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Create Branch - Details',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Create Branch - Details'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -136,29 +138,32 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Branch Information',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Branch Information'),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Fill in the required information to establish a new branch workspace.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              Text(
+                tr('Fill in the required information to establish a new branch workspace.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
               ),
               const SizedBox(height: 28),
 
               // Branch Name
-              const Text('Branch Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Branch Name *'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
                   hintText: 'Enter branch name',
-                  prefixIcon: const Icon(Icons.apartment, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.apartment, size: 20, color: KivoraColors.primary),
                   errorText: _nameError,
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   if (_nameError != null) setState(() => _nameError = null);
@@ -172,28 +177,29 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
                 },
               ),
 
-              const SizedBox(height: 18),
+              SizedBox(height: 18),
 
               // Organization Type Dropdown
-              const Text('Organization Type *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-              const SizedBox(height: 6),
+              Text(tr('Organization Type *'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+              SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: KivoraColors.background,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(color: KivoraColors.borderStrong),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _orgType,
                     isExpanded: true,
-                    items: const [
-                      DropdownMenuItem(value: 'School', child: Text('School')),
-                      DropdownMenuItem(value: 'University', child: Text('University')),
-                      DropdownMenuItem(value: 'College', child: Text('College')),
-                      DropdownMenuItem(value: 'Company', child: Text('Company')),
-                      DropdownMenuItem(value: 'Organization', child: Text('Organization')),
+                    items: [
+                      DropdownMenuItem(value: 'School', child: Text(tr('School'))),
+                      DropdownMenuItem(value: 'University', child: Text(tr('University'))),
+                      DropdownMenuItem(value: 'College', child: Text(tr('College'))),
+                      DropdownMenuItem(value: 'Company', child: Text(tr('Company'))),
+                      DropdownMenuItem(value: 'Organization', child: Text(tr('Organization'))),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -214,17 +220,20 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
               const SizedBox(height: 18),
 
               // Address / Location
-              const Text('Address / Location *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Address / Location *'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _locCtrl,
                 decoration: InputDecoration(
                   hintText: 'Enter full branch address',
-                  prefixIcon: const Icon(Icons.location_on_outlined, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 20, color: KivoraColors.primary),
                   errorText: _locError,
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   if (_locError != null) setState(() => _locError = null);
@@ -241,17 +250,20 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
               const SizedBox(height: 18),
 
               // Contact Phone
-              const Text('Branch Contact Phone (Optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Branch Contact Phone (Optional)'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
                   hintText: 'e.g. +234 801 234 5678',
-                  prefixIcon: const Icon(Icons.phone_outlined, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.phone_outlined, size: 20, color: KivoraColors.primary),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   KivoraService().updateBranchDraftDetails(
@@ -267,7 +279,8 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
               const SizedBox(height: 18),
 
               // Description
-              const Text('Description (Optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Description (Optional)'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _descCtrl,
@@ -275,8 +288,10 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
                 decoration: InputDecoration(
                   hintText: 'Brief summary of this branch and its scope',
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   KivoraService().updateBranchDraftDetails(
@@ -297,11 +312,12 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
                 child: ElevatedButton(
                   onPressed: _handleNext,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
-                  child: const Text('Next', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                  child: Text(tr('Next'),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
               const SizedBox(height: 20),

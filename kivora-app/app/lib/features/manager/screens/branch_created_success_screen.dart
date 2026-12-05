@@ -1,5 +1,7 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class BranchCreatedSuccessScreen extends StatelessWidget {
   final Map<String, dynamic>? branchData;
@@ -8,7 +10,7 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
@@ -20,23 +22,23 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
               Container(
                 width: 100,
                 height: 100,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE0F2F1),
+                decoration: BoxDecoration(
+                  color: KivoraColors.primarySubtle,
                   shape: BoxShape.circle,
                 ),
-                child: const Center(
-                  child: Icon(Icons.check_circle, size: 64, color: Color(0xFF0F766E)),
+                child: Center(
+                  child: Icon(Icons.check_circle, size: 64, color: KivoraColors.primaryDark),
                 ),
               ),
 
               const SizedBox(height: 28),
 
-              const Text(
-                'Branch Created\nSuccessfully!',
+              Text(
+                tr('Branch Created\nSuccessfully!'),
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: KivoraColors.textPrimary,
                   height: 1.25,
                 ),
                 textAlign: TextAlign.center,
@@ -44,9 +46,9 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              const Text(
-                'Your branch has been created and is now\nready. You can now manage members,\nroles and settings.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+              Text(
+                tr('Your branch has been created and is now\nready. You can now manage members,\nroles and settings.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.4),
                 textAlign: TextAlign.center,
               ),
 
@@ -56,9 +58,9 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: KivoraColors.background,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: KivoraColors.border),
                 ),
                 child: Row(
                   children: [
@@ -66,10 +68,10 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDFA),
+                        color: KivoraColors.primarySubtle,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.apartment, color: Color(0xFF0D9488), size: 24),
+                      child: Icon(Icons.apartment, color: KivoraColors.primary, size: 24),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -78,23 +80,26 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
                         children: [
                           Text(
                             branchData?['branchName'] as String? ?? '',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            style:
+                                TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                             overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 2),
                           Text(
                             [
-                              if ((branchData?['orgType'] as String?)?.isNotEmpty == true) branchData!['orgType'] as String,
-                              if ((branchData?['address'] as String?)?.isNotEmpty == true) branchData!['address'] as String,
+                              if ((branchData?['orgType'] as String?)?.isNotEmpty == true)
+                                branchData!['orgType'] as String,
+                              if ((branchData?['address'] as String?)?.isNotEmpty == true)
+                                branchData!['address'] as String,
                             ].join(' • '),
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                             overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 4),
                           if ((branchData?['inviteCode'] as String?)?.isNotEmpty == true)
                             Text(
                               'Invite Code: ${branchData!['inviteCode']}',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0D9488)),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: KivoraColors.primary),
                             ),
                         ],
                       ),
@@ -112,11 +117,12 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () => context.go('/manager/dashboard'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
-                  child: const Text('Go to Dashboard', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                  child: Text(tr('Go to Dashboard'),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
 
@@ -132,12 +138,12 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
                     extra: {'branchId': branchData?['branchId']},
                   ),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    side: BorderSide(color: KivoraColors.border),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text(
-                    'View Branch Details',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                  child: Text(
+                    tr('View Branch Details'),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: KivoraColors.textMuted),
                   ),
                 ),
               ),

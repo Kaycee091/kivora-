@@ -13,7 +13,8 @@ void main() {
     appRouter.go('/manager/sign-in');
   });
 
-  testWidgets('Branch Manager End-to-End Journey: Sign In -> Dashboard -> Members & Quick Actions', (WidgetTester tester) async {
+  testWidgets('Branch Manager End-to-End Journey: Sign In -> Dashboard -> Members & Quick Actions',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -63,11 +64,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
-    // 6. Test Switch Role to Member View:
-    // Because manager@kivora.org has no assigned branch, the route guard securely routes to the Branch Gateway
-    await tester.tap(find.byIcon(Icons.swap_horiz));
-    await tester.pumpAndSettle();
-    expect(find.text('Branch & Membership Choice'), findsOneWidget);
-    expect(find.text('Create a New Branch'), findsOneWidget);
+    // 6. The manager dashboard has no 'Switch to Member View' button (removed).
+    expect(find.byIcon(Icons.swap_horiz), findsNothing);
+    expect(find.byTooltip('Switch to Member View'), findsNothing);
   });
 }

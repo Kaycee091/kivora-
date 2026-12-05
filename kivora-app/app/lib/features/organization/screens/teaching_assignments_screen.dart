@@ -1,6 +1,14 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Teaching assignments / department (M24): classes in the member's branch,
+/// with the ones they instruct listed first.
 class TeachingAssignmentsScreen extends StatefulWidget {
   const TeachingAssignmentsScreen({super.key});
 
@@ -9,175 +17,90 @@ class TeachingAssignmentsScreen extends StatefulWidget {
 }
 
 class _TeachingAssignmentsScreenState extends State<TeachingAssignmentsScreen> {
-  int _selectedTab = 0; // 0: Assigned Classes, 1: Past
+  int _tab = 0; // 0: assigned to me, 1: all classes
 
-  final List<Map<String, dynamic>> _assignedClasses = [
-    {
-      'title': 'Computer Science 201',
-      'schedule': 'CS 201 • Mon, Wed 9:00 AM',
-      'icon': Icons.code,
-      'color': const Color(0xFF0D9488),
-    },
-    {
-      'title': 'Mathematics 101',
-      'schedule': 'MTH 101 • Tue, Thu 11:00 AM',
-      'icon': Icons.calculate_outlined,
-      'color': const Color(0xFF0F766E),
-    },
-    {
-      'title': 'Physics 101',
-      'schedule': 'PHY 101 • Fri 2:00 PM',
-      'icon': Icons.science_outlined,
-      'color': const Color(0xFF0284C7),
-    },
-    {
-      'title': 'Programming Fundamentals',
-      'schedule': 'CS 101 • Mon, Wed, Fri 1:00 PM',
-      'icon': Icons.terminal,
-      'color': const Color(0xFF14B8A6),
-    },
-  ];
+  String? get _me => AuthService().currentUserId ?? KivoraService().currentUserId;
 
   @override
   Widget build(BuildContext context) {
+    final data = BranchDataService();
+    final branchId = KivoraService().currentBranchId;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Teaching Assignments',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Your Assigned Classes',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'View the classes you are currently teaching',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-
-            // Tabs
-            Row(
-              children: [
-                _buildTab('Assigned Classes', 0),
-                const SizedBox(width: 8),
-                _buildTab('Past', 1),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // Classes list
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _assignedClasses.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final c = _assignedClasses[index];
-                return GestureDetector(
-                  onTap: () => context.push('/member/classes/cs-201'),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: (c['color'] as Color).withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(c['icon'] as IconData, color: c['color'] as Color, size: 22),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c['title'] as String,
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                c['schedule'] as String,
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right, size: 20, color: Color(0xFFCBD5E1)),
-                      ],
-                    ),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Teaching Assignments',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/profile')),
+      body: branchId == null
+          ? const KivoraEmptyView(icon: Icons.apartment_outlined, title: 'No branch yet')
+          : Column(children: [
+              KivoraFilterBar(
+                labels: const ['Assigned to me', 'All classes'],
+                selected: _tab,
+                onSelected: (i) => setState(() => _tab = i),
+              ),
+              Expanded(
+                child: KivoraAsyncList<ClassItem>(
+                  load: () => data.fetchClasses(branchId),
+                  refreshOn: data,
+                  empty: const KivoraEmptyView(
+                    icon: Icons.class_outlined,
+                    title: 'No classes yet',
+                    message: 'Your branch has not added any classes.',
                   ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 28),
-
-            // View full schedule button
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () => context.push('/member/schedule'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  'View Full Schedule',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                  builder: (context, all, _) {
+                    final items = _tab == 0 ? all.where((c) => c.instructorId == _me).toList() : all;
+                    if (items.isEmpty) {
+                      return const KivoraEmptyView(
+                        icon: Icons.assignment_ind_outlined,
+                        title: 'No classes assigned to you',
+                        message: 'Classes where you are the instructor will appear here.',
+                      );
+                    }
+                    return ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: items.length + 1,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, i) {
+                        if (i == items.length) {
+                          return OutlinedButton.icon(
+                            onPressed: () => context.push('/member/schedule'),
+                            icon: const Icon(Icons.calendar_month_outlined),
+                            label: Text(tr('View full schedule')),
+                          );
+                        }
+                        final c = items[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => context.push('/member/classes/${c.id}'),
+                          child: KivoraCard(
+                            child: Row(children: [
+                              CircleAvatar(
+                                backgroundColor: KivoraColors.primarySubtle,
+                                child: Icon(Icons.class_outlined, color: KivoraColors.primary),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  Text(
+                                    [
+                                      if (c.departmentName != null) c.departmentName!,
+                                      if (c.room != null) 'Room ${c.room}',
+                                      if (c.instructorName != null && c.instructorId != _me) c.instructorName!,
+                                    ].join(' · '),
+                                    style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary),
+                                  ),
+                                ]),
+                              ),
+                              Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+                            ]),
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTab(String title, int index) {
-    final isSelected = _selectedTab == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTab = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: isSelected ? Colors.white : const Color(0xFF64748B),
-          ),
-        ),
-      ),
+            ]),
     );
   }
 }

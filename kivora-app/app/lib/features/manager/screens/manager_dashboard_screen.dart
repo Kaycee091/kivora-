@@ -1,7 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/services/auth_service.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/utils/greeting.dart';
+import '../../../core/widgets/branch_header.dart';
+import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/permissions_intro_card.dart';
+import '../widgets/manager_shortcuts.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
@@ -13,11 +21,23 @@ class ManagerDashboardScreen extends StatefulWidget {
 class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   int _bottomNavIndex = 0;
   bool _isLoadingBranch = false;
+  DateTime _now = DateTime.now();
+  Timer? _clock;
 
   @override
   void initState() {
     super.initState();
     _loadCurrentBranch();
+    ProfileService().load().then<void>((_) {}, onError: (Object e) => debugPrint('[Kivora] profile load failed: $e'));
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadCurrentBranch() async {
@@ -31,6 +51,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         await Future.wait([
           KivoraService().fetchBranchMembers(bId),
           KivoraService().fetchApplicationsForBranch(bId),
+          KivoraService().fetchAttendance(branchId: bId, limit: 500),
         ]);
       }
     } catch (e) {
@@ -44,106 +65,57 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Brand / User Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0D9488),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Center(
-                          child: Text(
-                            'K',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Text(
-                        'Kivora',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                      ),
-                      if (AuthService().isDemoMode) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: const Color(0xFFF59E0B)),
-                          ),
-                          child: const Text(
-                            'DEMO',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.swap_horiz, color: Color(0xFF64748B)),
-                        tooltip: 'Switch to Member View',
-                        onPressed: () {
-                          KivoraService().setCurrentUser(
-                            email: KivoraService().currentUserEmail.isNotEmpty
-                                ? KivoraService().currentUserEmail
-                                : 'member@kivora.org',
-                            name: KivoraService().currentUserName.isNotEmpty
-                                ? KivoraService().currentUserName
-                                : 'Member User',
-                            role: 'member',
-                            branchId: KivoraService().currentBranchId,
-                          );
-                          context.go('/member/home');
-                        },
-                      ),
-                      const CircleAvatar(
+              BranchHeader(actions: [
+                IconButton(
+                  icon: Icon(Icons.chat_bubble_outline, color: KivoraColors.textPrimary),
+                  tooltip: tr('Messages'),
+                  onPressed: () => showMessagesMenu(context, manager: true),
+                ),
+                IconButton(
+                  icon: Icon(Icons.notifications_none, color: KivoraColors.textPrimary),
+                  tooltip: tr('Notifications'),
+                  onPressed: () => context.push('/member/notifications'),
+                ),
+                GestureDetector(
+                  onTap: () => context.push('/member/profile'),
+                  child: ListenableBuilder(
+                    listenable: ProfileService(),
+                    builder: (context, _) {
+                      final p = ProfileService().profile;
+                      return KivoraAvatar(
+                        name: p?.fullName ?? KivoraService().currentUserName,
+                        imageUrl: p?.avatarUrl,
                         radius: 18,
-                        backgroundColor: Color(0xFFE0F2F1),
-                        child: Text(
-                          'BM',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                ],
-              ),
-
+                ),
+              ]),
               const SizedBox(height: 20),
 
               // Greeting & Branch Identity
-              const Text(
-                'Good morning,',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              Text(
+                '${greetingFor(_now)},',
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
               ),
               Text(
-                KivoraService().currentUserName.isNotEmpty
-                    ? KivoraService().currentUserName
-                    : 'Branch Manager',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                KivoraService().currentUserName.isNotEmpty ? KivoraService().currentUserName : 'Branch Manager',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               Builder(
                 builder: (context) {
                   if (_isLoadingBranch) {
-                    return const Padding(
+                    return Padding(
                       padding: EdgeInsets.symmetric(vertical: 4.0),
-                      child: Text('Loading branch details...', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                      child: Text(tr('Loading branch details...'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                     );
                   }
                   final branchId = KivoraService().currentBranchId;
@@ -158,7 +130,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                         displayBranch,
                         style: TextStyle(
                           fontSize: 12,
-                          color: branch != null ? const Color(0xFF0D9488) : const Color(0xFF94A3B8),
+                          color: branch != null ? KivoraColors.primary : KivoraColors.textMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -167,21 +139,21 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDFA),
+                            color: KivoraColors.primarySubtle,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFF99F6E4)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.vpn_key_outlined, size: 13, color: Color(0xFF0D9488)),
+                              Icon(Icons.vpn_key_outlined, size: 13, color: KivoraColors.primary),
                               const SizedBox(width: 6),
                               Text(
                                 'Invite Code: $inviteCode',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F766E),
+                                  color: KivoraColors.primaryDark,
                                 ),
                               ),
                             ],
@@ -207,7 +179,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     margin: const EdgeInsets.only(bottom: 20),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDFA),
+                      color: KivoraColors.primarySubtle,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: const Color(0xFF99F6E4)),
                     ),
@@ -216,36 +188,37 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFCCFBF1),
+                            color: KivoraColors.primaryLight,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.add_business_outlined, color: Color(0xFF0D9488), size: 24),
+                          child: Icon(Icons.add_business_outlined, color: KivoraColors.primary, size: 24),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Establish Your Branch',
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              Text(
+                                tr('Establish Your Branch'),
+                                style: TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                               ),
                               const SizedBox(height: 2),
-                              const Text(
-                                'Create a branch to start registering members and tracking verified attendance.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                              Text(
+                                tr('Create a branch to start registering members and tracking verified attendance.'),
+                                style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary),
                               ),
                               const SizedBox(height: 8),
                               ElevatedButton(
                                 onPressed: () => context.push('/manager/branch/new'),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
+                                  backgroundColor: KivoraColors.primary,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                   elevation: 0,
                                 ),
-                                child: const Text(
-                                  'Create Branch',
+                                child: Text(
+                                  tr('Create Branch'),
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
                                 ),
                               ),
@@ -258,26 +231,35 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 },
               ),
 
+              const PermissionsIntroCard(),
+
               // KPI Summary Cards
               Row(
                 children: [
                   Expanded(
                     child: _buildMetricCard(
                       title: 'Registered Members',
+                      route: '/manager/members',
                       count: KivoraService().members.length.toString(),
                       icon: Icons.people_outline,
-                      color: const Color(0xFF0D9488),
-                      bg: const Color(0xFFF0FDFA),
+                      color: KivoraColors.primary,
+                      bg: KivoraColors.primarySubtle,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildMetricCard(
                       title: 'Verified Logs',
-                      count: KivoraService().attendanceRecords.length.toString(),
+                      route: '/manager/attendance/logs',
+                      count: KivoraService()
+                          .attendanceRecords
+                          .where(
+                              (r) => r.branchId == KivoraService().currentBranchId && r.verificationStatus == 'passed')
+                          .length
+                          .toString(),
                       icon: Icons.verified_outlined,
                       color: const Color(0xFF6366F1),
-                      bg: const Color(0xFFEEF2FF),
+                      bg: const Color(0xFF6366F1).withValues(alpha: 0.14),
                     ),
                   ),
                 ],
@@ -290,20 +272,22 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   Expanded(
                     child: _buildMetricCard(
                       title: 'Pending Approvals',
+                      route: '/manager/requests/membership',
                       count: KivoraService().applications.where((a) => a.status == 'pending').length.toString(),
                       icon: Icons.pending_actions_outlined,
-                      color: const Color(0xFFF59E0B),
-                      bg: const Color(0xFFFFFBEB),
+                      color: KivoraColors.warning,
+                      bg: KivoraColors.warningSurface,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildMetricCard(
                       title: 'Active Branches',
+                      route: '/branch/gateway',
                       count: KivoraService().branches.length.toString(),
                       icon: Icons.apartment,
-                      color: const Color(0xFF10B981),
-                      bg: const Color(0xFFECFDF5),
+                      color: KivoraColors.success,
+                      bg: KivoraColors.successSurface,
                     ),
                   ),
                 ],
@@ -311,10 +295,15 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
               const SizedBox(height: 24),
 
+              if (KivoraService().currentBranchId != null) ...[
+                ManagerShortcuts(branchId: KivoraService().currentBranchId!),
+                const SizedBox(height: 24),
+              ],
+
               // Fast Action Operations
-              const Text(
-                'Manager Actions',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Manager Actions'),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 14),
 
@@ -373,6 +362,22 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   context.push('/member/branch', extra: {'branchId': branchId});
                 },
               ),
+              const SizedBox(height: 10),
+
+              _buildActionTile(
+                icon: Icons.mail_outline,
+                title: 'Personal Messages',
+                subtitle: 'Private conversations with members',
+                onTap: () => context.push('/messages'),
+              ),
+              const SizedBox(height: 10),
+
+              _buildActionTile(
+                icon: Icons.tune,
+                title: 'Advanced Settings',
+                subtitle: 'Branch customization, attendance verification, roles and more',
+                onTap: () => context.push('/manager/settings'),
+              ),
 
               const SizedBox(height: 20),
             ],
@@ -381,8 +386,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _bottomNavIndex,
-        selectedItemColor: const Color(0xFF0D9488),
-        unselectedItemColor: const Color(0xFF94A3B8),
+        selectedItemColor: KivoraColors.primary,
+        unselectedItemColor: KivoraColors.textMuted,
         type: BottomNavigationBarType.fixed,
         onTap: (index) {
           setState(() => _bottomNavIndex = index);
@@ -406,34 +411,47 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     required IconData icon,
     required Color color,
     required Color bg,
+    required String route,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: color, size: 20),
+        onTap: () => context.push(route),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: KivoraColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: KivoraColors.border),
           ),
-          const SizedBox(height: 12),
-          Text(
-            count,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                count,
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
+              ),
+              const SizedBox(height: 2),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted),
+                  ),
+                ),
+                Icon(Icons.chevron_right, size: 16, color: KivoraColors.textMuted),
+              ]),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -450,9 +468,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: KivoraColors.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: KivoraColors.border),
         ),
         child: Row(
           children: [
@@ -460,10 +478,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: KivoraColors.surfaceMuted,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: const Color(0xFF0D9488), size: 20),
+              child: Icon(icon, color: KivoraColors.primary, size: 20),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -472,17 +490,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: KivoraColors.textPrimary),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 11, color: KivoraColors.textMuted),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios, size: 13, color: Color(0xFFCBD5E1)),
+            Icon(Icons.arrow_forward_ios, size: 13, color: KivoraColors.borderStrong),
           ],
         ),
       ),

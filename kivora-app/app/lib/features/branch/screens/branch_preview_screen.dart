@@ -1,6 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class BranchPreviewScreen extends StatefulWidget {
   final String? branchId;
@@ -67,7 +69,8 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
       if (!result.isValid || result.branch == null) {
         setState(() {
           _isValidating = false;
-          _errorMessage = result.errorMessage ?? 'Invalid, inactive, or expired invitation code. Please check with your branch manager.';
+          _errorMessage = result.errorMessage ??
+              'Invalid, inactive, or expired invitation code. Please check with your branch manager.';
           _matchedBranch = null;
           _inviteCodeId = null;
         });
@@ -97,12 +100,12 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -111,9 +114,9 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
             }
           },
         ),
-        title: const Text(
-          'Confirm Branch',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Confirm Branch'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -124,14 +127,14 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_matchedBranch == null) ...[
-                const Text(
-                  'Enter Invitation Code',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                Text(
+                  tr('Enter Invitation Code'),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Enter your invitation code to display and confirm your branch.',
-                  style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                Text(
+                  tr('Enter your invitation code to display and confirm your branch.'),
+                  style: TextStyle(fontSize: 14, color: KivoraColors.textMuted),
                 ),
                 const SizedBox(height: 24),
                 TextField(
@@ -141,7 +144,7 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                     labelText: 'Invitation Code *',
                     errorText: _errorMessage,
                     filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
+                    fillColor: KivoraColors.background,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
@@ -152,24 +155,28 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                   child: ElevatedButton(
                     onPressed: _isValidating ? null : _validateCode,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D9488),
+                      backgroundColor: KivoraColors.primary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       elevation: 0,
                     ),
                     child: _isValidating
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text('Confirm Code', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : Text(tr('Confirm Code'),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                   ),
                 ),
               ] else ...[
-                const Text(
-                  'Matching Branch Details',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                Text(
+                  tr('Matching Branch Details'),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Please confirm that this is the branch you intend to join before completing your identification details.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+                Text(
+                  tr('Please confirm that this is the branch you intend to join before completing your identification details.'),
+                  style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.4),
                 ),
                 const SizedBox(height: 24),
 
@@ -178,9 +185,9 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: KivoraColors.background,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: KivoraColors.border),
                   ),
                   child: Column(
                     children: [
@@ -188,18 +195,18 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDFA),
+                          color: KivoraColors.primarySubtle,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Icon(Icons.apartment, size: 36, color: Color(0xFF0D9488)),
+                        child: Icon(Icons.apartment, size: 36, color: KivoraColors.primary),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         _matchedBranch!.name,
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                       ),
                       const SizedBox(height: 20),
-                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      Divider(height: 1, color: KivoraColors.border),
                       const SizedBox(height: 16),
                       _buildRow('Organization Type', _matchedBranch!.organizationType),
                       const SizedBox(height: 12),
@@ -207,7 +214,8 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                       const SizedBox(height: 12),
                       _buildRow('Contact Phone', _matchedBranch!.contactPhone),
                       const SizedBox(height: 12),
-                      _buildRow('Invitation Code', _codeController.text.isNotEmpty ? _codeController.text : _matchedBranch!.inviteCode),
+                      _buildRow('Invitation Code',
+                          _codeController.text.isNotEmpty ? _codeController.text : _matchedBranch!.inviteCode),
                     ],
                   ),
                 ),
@@ -221,12 +229,12 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                   child: ElevatedButton(
                     onPressed: _proceedToIdentification,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D9488),
+                      backgroundColor: KivoraColors.primary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       elevation: 0,
                     ),
-                    child: const Text(
-                      'Join This Branch',
+                    child: Text(
+                      tr('Join This Branch'),
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
                   ),
@@ -235,9 +243,9 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
                 Center(
                   child: TextButton(
                     onPressed: () => context.go('/branch/discover'),
-                    child: const Text(
-                      'Enter a different invitation code',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                    child: Text(
+                      tr('Enter a different invitation code'),
+                      style: TextStyle(color: KivoraColors.textMuted, fontSize: 13),
                     ),
                   ),
                 ),
@@ -255,12 +263,12 @@ class _BranchPreviewScreenState extends State<BranchPreviewScreen> {
       children: [
         SizedBox(
           width: 120,
-          child: Text(label, style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+          child: Text(label, style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted)),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
           ),
         ),
       ],

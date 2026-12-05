@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'chat_service.dart';
+import 'direct_message_service.dart';
+import 'profile_service.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
+import 'branch_data_service.dart';
 import 'storage_service.dart';
 
 enum FieldType {
@@ -48,25 +53,25 @@ class IdFormFieldModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'label': label,
-    'type': type.name,
-    'isRequired': isRequired,
-    'isEnabled': isEnabled,
-    'order': order,
-  };
+        'id': id,
+        'label': label,
+        'type': type.name,
+        'isRequired': isRequired,
+        'isEnabled': isEnabled,
+        'order': order,
+      };
 
   factory IdFormFieldModel.fromJson(Map<String, dynamic> json) => IdFormFieldModel(
-    id: json['id'] as String,
-    label: json['label'] as String,
-    type: FieldType.values.firstWhere(
-      (e) => e.name == json['type'],
-      orElse: () => FieldType.text,
-    ),
-    isRequired: json['isRequired'] as bool? ?? true,
-    isEnabled: json['isEnabled'] as bool? ?? true,
-    order: json['order'] as int? ?? 0,
-  );
+        id: json['id'] as String,
+        label: json['label'] as String,
+        type: FieldType.values.firstWhere(
+          (e) => e.name == json['type'],
+          orElse: () => FieldType.text,
+        ),
+        isRequired: json['isRequired'] as bool? ?? true,
+        isEnabled: json['isEnabled'] as bool? ?? true,
+        order: json['order'] as int? ?? 0,
+      );
 }
 
 class BranchModel {
@@ -80,6 +85,9 @@ class BranchModel {
   final String inviteCode;
   final bool isActive;
   final String managerId;
+  final double? latitude;
+  final double? longitude;
+  final int geofenceRadiusMeters;
 
   BranchModel({
     required this.id,
@@ -92,10 +100,49 @@ class BranchModel {
     required this.inviteCode,
     this.isActive = true,
     this.managerId = 'mgr-001',
+    this.latitude,
+    this.longitude,
+    this.geofenceRadiusMeters = 100,
   });
+
+  bool get hasGeofence => latitude != null && longitude != null;
+
+  BranchModel copyWith({
+    String? name,
+    String? organizationType,
+    String? address,
+    String? contactPhone,
+    String? contactEmail,
+    String? description,
+    String? inviteCode,
+    bool? isActive,
+    double? latitude,
+    double? longitude,
+    int? geofenceRadiusMeters,
+  }) {
+    return BranchModel(
+      id: id,
+      name: name ?? this.name,
+      organizationType: organizationType ?? this.organizationType,
+      address: address ?? this.address,
+      contactPhone: contactPhone ?? this.contactPhone,
+      contactEmail: contactEmail ?? this.contactEmail,
+      description: description ?? this.description,
+      inviteCode: inviteCode ?? this.inviteCode,
+      isActive: isActive ?? this.isActive,
+      managerId: managerId,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      geofenceRadiusMeters: geofenceRadiusMeters ?? this.geofenceRadiusMeters,
+    );
+  }
 
   factory BranchModel.fromJson(Map<String, dynamic> json) {
     return BranchModel(
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      geofenceRadiusMeters:
+          (json['geofence_radius_meters'] as num?)?.toInt() ?? (json['geofenceRadiusMeters'] as num?)?.toInt() ?? 100,
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
       organizationType: json['organization_type'] as String? ?? json['organizationType'] as String? ?? 'School',
@@ -110,17 +157,20 @@ class BranchModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'organizationType': organizationType,
-    'address': address,
-    'contactPhone': contactPhone,
-    'contactEmail': contactEmail,
-    'description': description,
-    'inviteCode': inviteCode,
-    'isActive': isActive,
-    'managerId': managerId,
-  };
+        'id': id,
+        'name': name,
+        'organizationType': organizationType,
+        'address': address,
+        'contactPhone': contactPhone,
+        'contactEmail': contactEmail,
+        'description': description,
+        'inviteCode': inviteCode,
+        'isActive': isActive,
+        'managerId': managerId,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'geofenceRadiusMeters': geofenceRadiusMeters,
+      };
 }
 
 enum InviteCodeStatus {
@@ -173,11 +223,11 @@ class BranchInviteCodeModel {
   factory BranchInviteCodeModel.fromJson(Map<String, dynamic> json) {
     DateTime? exp;
     if (json['expires_at'] != null) {
-      exp = DateTime.tryParse(json['expires_at'].toString());
+      exp = DateTime.tryParse(json['expires_at'].toString())?.toLocal();
     }
     DateTime? created;
     if (json['created_at'] != null) {
-      created = DateTime.tryParse(json['created_at'].toString());
+      created = DateTime.tryParse(json['created_at'].toString())?.toLocal();
     }
     List<String> roles = ['member'];
     if (json['allowed_roles'] is List) {
@@ -199,17 +249,17 @@ class BranchInviteCodeModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'branch_id': branchId,
-    'code': code,
-    'created_by': createdBy,
-    'allowed_roles': allowedRoles,
-    'max_uses': maxUses,
-    'used_count': usedCount,
-    'expires_at': expiresAt?.toIso8601String(),
-    'is_revoked': isRevoked,
-    'created_at': createdAt?.toIso8601String(),
-  };
+        'id': id,
+        'branch_id': branchId,
+        'code': code,
+        'created_by': createdBy,
+        'allowed_roles': allowedRoles,
+        'max_uses': maxUses,
+        'used_count': usedCount,
+        'expires_at': expiresAt?.toIso8601String(),
+        'is_revoked': isRevoked,
+        'created_at': createdAt?.toIso8601String(),
+      };
 
   BranchInviteCodeModel copyWith({
     String? id,
@@ -284,30 +334,30 @@ class BranchDraftModel {
   });
 
   Map<String, dynamic> toJson() => {
-    'draftId': draftId,
-    'name': name,
-    'organizationType': organizationType,
-    'address': address,
-    'contactPhone': contactPhone,
-    'description': description,
-    'adminName': adminName,
-    'adminEmail': adminEmail,
-    'adminPhone': adminPhone,
-    'adminRole': adminRole,
-  };
+        'draftId': draftId,
+        'name': name,
+        'organizationType': organizationType,
+        'address': address,
+        'contactPhone': contactPhone,
+        'description': description,
+        'adminName': adminName,
+        'adminEmail': adminEmail,
+        'adminPhone': adminPhone,
+        'adminRole': adminRole,
+      };
 
   factory BranchDraftModel.fromJson(Map<String, dynamic> json) => BranchDraftModel(
-    draftId: json['draftId'] as String? ?? 'draft-${DateTime.now().millisecondsSinceEpoch}',
-    name: json['name'] as String? ?? '',
-    organizationType: json['organizationType'] as String? ?? 'School',
-    address: json['address'] as String? ?? '',
-    contactPhone: json['contactPhone'] as String? ?? '',
-    description: json['description'] as String? ?? '',
-    adminName: json['adminName'] as String? ?? '',
-    adminEmail: json['adminEmail'] as String? ?? '',
-    adminPhone: json['adminPhone'] as String? ?? '',
-    adminRole: json['adminRole'] as String? ?? 'Branch Manager',
-  );
+        draftId: json['draftId'] as String? ?? 'draft-${DateTime.now().millisecondsSinceEpoch}',
+        name: json['name'] as String? ?? '',
+        organizationType: json['organizationType'] as String? ?? 'School',
+        address: json['address'] as String? ?? '',
+        contactPhone: json['contactPhone'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        adminName: json['adminName'] as String? ?? '',
+        adminEmail: json['adminEmail'] as String? ?? '',
+        adminPhone: json['adminPhone'] as String? ?? '',
+        adminRole: json['adminRole'] as String? ?? 'Branch Manager',
+      );
 }
 
 class MembershipApplicationModel {
@@ -354,6 +404,13 @@ class AttendanceRecordModel {
   final String branchId;
   final DateTime signInTime;
   final String verificationMethod;
+  final DateTime? signOutTime;
+
+  /// 'present' | 'late' | 'absent' | 'excused' (server-assigned in LIVE mode)
+  final String status;
+
+  /// 'passed' | 'failed' | 'needs_review'
+  final String verificationStatus;
 
   AttendanceRecordModel({
     required this.id,
@@ -363,6 +420,9 @@ class AttendanceRecordModel {
     required this.branchId,
     required this.signInTime,
     required this.verificationMethod,
+    this.signOutTime,
+    this.status = 'present',
+    this.verificationStatus = 'passed',
   });
 }
 
@@ -407,8 +467,19 @@ String generateUuidV4() {
       '${values.sublist(10, 16).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
 }
 
+/// Test-only sign-in for the in-memory store: returns the route the account opens.
+typedef OfflineSignIn = String Function(String email, {required bool managerPortal});
+
 class KivoraService extends ChangeNotifier {
   static final KivoraService _instance = KivoraService._internal();
+
+  /// Set only by tests (test/support/offline_fixtures.dart). In the app it stays null
+  /// and every sign-in goes to Supabase.
+  static OfflineSignIn? offlineSignIn;
+
+  /// Set only by tests: fills the in-memory store with sample data. The app ships none.
+  @visibleForTesting
+  static void Function(KivoraService service)? offlineFixtures;
   factory KivoraService() => _instance;
 
   KivoraService._internal() {
@@ -478,11 +549,7 @@ class KivoraService extends ChangeNotifier {
   static bool isManagementRole(String? role) {
     if (role == null) return false;
     final r = role.toLowerCase().trim();
-    return r == 'branch_manager' ||
-        r == 'branch_admin' ||
-        r == 'web_admin' ||
-        r == 'manager' ||
-        r == 'admin';
+    return r == 'branch_manager' || r == 'branch_admin' || r == 'web_admin' || r == 'manager' || r == 'admin';
   }
 
   /// Whether the currently signed-in user holds a management role.
@@ -520,7 +587,8 @@ class KivoraService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Initializes DEMO mode with clearly labeled demo mock data.
+  /// Initializes the in-memory store used when there is no Supabase backend (tests only).
+  /// The app ships no sample data: only a test fixture can fill the store.
   void initializeDemoMode() {
     _branches.clear();
     _inviteCodes.clear();
@@ -529,241 +597,26 @@ class KivoraService extends ChangeNotifier {
     _attendanceRecords.clear();
     _members.clear();
     _lastCreatedBranch = null;
-
-    final now = DateTime.now();
-
-    // Seed default Techverve invite code record
-    _inviteCodes.add(
-      BranchInviteCodeModel(
-        id: 'd1f7351c-e218-4000-8437-6f12a17b6550',
-        branchId: '73cf9e88-8dca-47d7-84b7-89a62107bb43',
-        code: 'KAYCEE2006',
-        createdBy: '511e1b7e-5cdf-4619-99a0-7e2fa9beafb4',
-        allowedRoles: const ['member'],
-        maxUses: 100,
-        usedCount: 0,
-        expiresAt: DateTime.now().add(const Duration(days: 730)),
-        isRevoked: false,
-        createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-    );
-    _inviteCodes.add(
-      BranchInviteCodeModel(
-        id: 'ic-west-001',
-        branchId: 'branch-west',
-        code: 'WEST-2026',
-        createdBy: 'mgr-001',
-        allowedRoles: const ['member'],
-        maxUses: 50,
-        usedCount: 0,
-        expiresAt: DateTime.now().add(const Duration(days: 30)),
-        isRevoked: false,
-        createdAt: DateTime.now(),
-      ),
-    );
-    _inviteCodes.add(
-      BranchInviteCodeModel(
-        id: 'ic-east-001',
-        branchId: 'branch-east',
-        code: 'EAST-2026',
-        createdBy: 'mgr-002',
-        allowedRoles: const ['member'],
-        maxUses: 50,
-        usedCount: 0,
-        expiresAt: DateTime.now().add(const Duration(days: 30)),
-        isRevoked: false,
-        createdAt: DateTime.now(),
-      ),
-    );
-
-    // Seed branches (Techverve primary branch preserved)
-    _branches.addAll([
-      BranchModel(
-        id: '73cf9e88-8dca-47d7-84b7-89a62107bb43',
-        name: 'Techverve',
-        organizationType: 'Organization',
-        address: 'Techverve Main Campus',
-        contactPhone: '+234 801 234 5678',
-        contactEmail: 'asogwakenechukwu284@gmail.com',
-        inviteCode: 'KAYCEE2006',
-        isActive: true,
-        managerId: '511e1b7e-5cdf-4619-99a0-7e2fa9beafb4',
-      ),
-      BranchModel(
-        id: 'branch-west',
-        name: 'West Campus',
-        organizationType: 'School',
-        address: '12 Education Road, Lagos, Nigeria',
-        contactPhone: '+234 801 234 5678',
-        contactEmail: 'westcampus@kivora.edu.ng',
-        inviteCode: 'WEST-2026',
-        isActive: true,
-        managerId: 'mgr-001',
-      ),
-      BranchModel(
-        id: 'branch-east',
-        name: 'East Campus',
-        organizationType: 'College',
-        address: '45 Independence Layout, Enugu, Nigeria',
-        contactPhone: '+234 802 345 6789',
-        contactEmail: 'eastcampus@kivora.edu.ng',
-        inviteCode: 'EAST-2026',
-        isActive: true,
-        managerId: 'mgr-002',
-      ),
-      BranchModel(
-        id: 'branch-north',
-        name: 'North Campus',
-        organizationType: 'Institute',
-        address: '88 Bompai Road, Kano, Nigeria',
-        contactPhone: '+234 803 456 7890',
-        contactEmail: 'northcampus@kivora.edu.ng',
-        inviteCode: 'NORTH-2026',
-        isActive: true,
-        managerId: 'mgr-003',
-      ),
-    ]);
-
-    // Demo ID Form Configs
-    _idFormConfigs['73cf9e88-8dca-47d7-84b7-89a62107bb43'] = [
-      IdFormFieldModel(id: 'photo', label: 'Identity Photo', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
-      IdFormFieldModel(id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
-      IdFormFieldModel(id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
-      IdFormFieldModel(id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
-      IdFormFieldModel(id: 'student_id', label: 'Student / Employee ID', type: FieldType.text, isRequired: true, isEnabled: true, order: 4),
-    ];
-    _idFormConfigs['branch-west'] = [
-      IdFormFieldModel(id: 'photo', label: 'Identity Photo', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
-      IdFormFieldModel(id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
-      IdFormFieldModel(id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
-      IdFormFieldModel(id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
-      IdFormFieldModel(id: 'student_id', label: 'Student / Employee ID', type: FieldType.text, isRequired: true, isEnabled: true, order: 4),
-      IdFormFieldModel(id: 'nin_id', label: 'National ID (NIN)', type: FieldType.text, isRequired: false, isEnabled: true, order: 5),
-    ];
-
-    _idFormConfigs['branch-east'] = [
-      IdFormFieldModel(id: 'photo', label: 'Profile Photo', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
-      IdFormFieldModel(id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
-      IdFormFieldModel(id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
-      IdFormFieldModel(id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
-      IdFormFieldModel(id: 'student_id', label: 'Matriculation Number', type: FieldType.text, isRequired: true, isEnabled: true, order: 4),
-    ];
-
-    // Demo Member Profiles
-    _members['usr-001'] = MemberProfileModel(
-      memberId: 'usr-001',
-      name: 'Alex Johnson',
-      email: 'alex.johnson@kivora.edu.ng',
-      phone: '+234 801 234 5678',
-      branchId: 'branch-west',
-      branchName: 'West Campus',
-      role: 'Student',
-      status: 'Active',
-      photoAttached: true,
-      submittedFields: {
-        'Full Name': 'Alex Johnson',
-        'Email Address': 'alex.johnson@kivora.edu.ng',
-        'Phone Number': '+234 801 234 5678',
-        'Student / Employee ID': 'KIV-2026-0891',
-        'National ID (NIN)': 'NIN-99482710492',
-      },
-      joinedAt: DateTime(now.year, now.month - 2, 12),
-    );
-
-    _members['usr-002'] = MemberProfileModel(
-      memberId: 'usr-002',
-      name: 'Michael Brown',
-      email: 'michael.brown@kivora.edu.ng',
-      phone: '+234 802 345 6789',
-      branchId: 'branch-west',
-      branchName: 'West Campus',
-      role: 'Teacher',
-      status: 'Active',
-      photoAttached: true,
-      submittedFields: {
-        'full_name': 'Michael Brown',
-        'email': 'michael.brown@kivora.edu.ng',
-        'phone': '+234 802 345 6789',
-        'student_id': 'STAFF-042',
-      },
-      joinedAt: DateTime(now.year, now.month - 3, 5),
-    );
-
-    _members['usr-003'] = MemberProfileModel(
-      memberId: 'usr-003',
-      name: 'Emily Davis',
-      email: 'emily.davis@kivora.edu.ng',
-      phone: '+234 803 456 7890',
-      branchId: 'branch-west',
-      branchName: 'West Campus',
-      role: 'Staff',
-      status: 'Active',
-      photoAttached: true,
-      submittedFields: {
-        'full_name': 'Emily Davis',
-        'email': 'emily.davis@kivora.edu.ng',
-        'phone': '+234 803 456 7890',
-        'student_id': 'STAFF-088',
-      },
-      joinedAt: DateTime(now.year, now.month - 1, 20),
-    );
-
-    // Demo Attendance Records
-    _attendanceRecords.addAll([
-      AttendanceRecordModel(
-        id: 'att-101',
-        memberId: 'usr-001',
-        memberName: 'Alex Johnson',
-        memberEmail: 'alex.johnson@kivora.edu.ng',
-        branchId: 'branch-west',
-        signInTime: DateTime(now.year, now.month, now.day, 8, 14),
-        verificationMethod: 'Biometric (Fingerprint)',
-      ),
-      AttendanceRecordModel(
-        id: 'att-102',
-        memberId: 'usr-002',
-        memberName: 'Michael Brown',
-        memberEmail: 'michael.brown@kivora.edu.ng',
-        branchId: 'branch-west',
-        signInTime: DateTime(now.year, now.month, now.day, 8, 22),
-        verificationMethod: 'GPS Geofence',
-      ),
-      AttendanceRecordModel(
-        id: 'att-103',
-        memberId: 'usr-003',
-        memberName: 'Emily Davis',
-        memberEmail: 'emily.davis@kivora.edu.ng',
-        branchId: 'branch-west',
-        signInTime: DateTime(now.year, now.month, now.day, 8, 30),
-        verificationMethod: 'Wi-Fi Network',
-      ),
-    ]);
-
-    // Demo Pending Applications
-    _applications.add(
-      MembershipApplicationModel(
-        id: 'app-001',
-        userId: 'usr-david',
-        userName: 'David Wilson',
-        userEmail: 'david.wilson@kivora.edu.ng',
-        branchId: 'branch-west',
-        branchName: 'West Campus',
-        inviteCode: 'WEST-2026',
-        photoAttached: true,
-        submittedData: {
-          'photo': 'attached',
-          'full_name': 'David Wilson',
-          'email': 'david.wilson@kivora.edu.ng',
-          'phone': '+234 809 111 2233',
-          'student_id': 'STU00456',
-          'nin_id': 'NIN-1092837465',
-        },
-        status: 'pending',
-        submittedAt: DateTime.now().subtract(const Duration(hours: 3)),
-      ),
-    );
-
+    offlineFixtures?.call(this);
     notifyListeners();
+  }
+
+  /// Adds test fixture data to the in-memory store.
+  @visibleForTesting
+  void loadOfflineFixtures({
+    List<BranchModel> branches = const [],
+    List<BranchInviteCodeModel> inviteCodes = const [],
+    Map<String, List<IdFormFieldModel>> idFormConfigs = const {},
+    Map<String, MemberProfileModel> members = const {},
+    List<AttendanceRecordModel> attendanceRecords = const [],
+    List<MembershipApplicationModel> applications = const [],
+  }) {
+    _branches.addAll(branches);
+    _inviteCodes.addAll(inviteCodes);
+    _idFormConfigs.addAll(idFormConfigs);
+    _members.addAll(members);
+    _attendanceRecords.addAll(attendanceRecords);
+    _applications.addAll(applications);
   }
 
   void resetToDefaults() {
@@ -774,6 +627,7 @@ class KivoraService extends ChangeNotifier {
     _members.clear();
     _branchDraft = null;
     _lastCreatedBranch = null;
+    BranchDataService().resetDemoData();
     clearSession();
     if (AuthService().isDemoMode) {
       initializeDemoMode();
@@ -792,24 +646,31 @@ class KivoraService extends ChangeNotifier {
         _branchDraft = BranchDraftModel.fromJson(draftJson);
       }
 
-      final session = await StorageService().getSession();
-      if (session['branchId'] != null && session['branchId']!.isNotEmpty) {
-        _currentBranchId = session['branchId'];
-      }
-      if (session['email'] != null && session['email']!.isNotEmpty) {
-        _currentUserEmail = session['email']!;
-        _currentUserName = session['name'] ?? '';
-        _currentRole = session['role'] ?? 'guest';
-        _membershipStatus = session['membershipStatus'] ?? 'none';
-        _isAuthenticated = true;
-      }
-
       if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
-        await resolveLiveUserState();
-      } else if (AuthService().isLiveMode && _currentBranchId != null) {
-        try {
-          await fetchBranch(_currentBranchId!);
-        } catch (_) {}
+        final user = Supabase.instance.client.auth.currentUser ?? AuthService().currentSupabaseUser;
+        if (user == null) {
+          // Do not trust stale local storage session when Supabase has no active user.
+          clearSession();
+        } else {
+          await resolveLiveUserState();
+        }
+      } else {
+        final session = await StorageService().getSession();
+        if (session['branchId'] != null && session['branchId']!.isNotEmpty) {
+          _currentBranchId = session['branchId'];
+        }
+        if (session['email'] != null && session['email']!.isNotEmpty) {
+          _currentUserEmail = session['email']!;
+          _currentUserName = session['name'] ?? '';
+          _currentRole = session['role'] ?? 'guest';
+          _membershipStatus = session['membershipStatus'] ?? 'none';
+          _isAuthenticated = true;
+        }
+        if (AuthService().isLiveMode && _currentBranchId != null) {
+          try {
+            await fetchBranch(_currentBranchId!);
+          } catch (_) {}
+        }
       }
     } finally {
       _isAuthLoading = false;
@@ -838,19 +699,11 @@ class KivoraService extends ChangeNotifier {
 
     // 1. Fetch user profile for full name (non-blocking for role assignment)
     try {
-      final profile = await client
-          .from('profiles')
-          .select('full_name, role')
-          .eq('id', userId)
-          .maybeSingle();
+      final profile = await client.from('profiles').select('full_name').eq('id', userId).maybeSingle();
       if (profile != null) {
         _currentUserName = (profile['full_name'] as String?)?.trim() ?? '';
         if (_currentUserName.isEmpty) {
           _currentUserName = _currentUserEmail.split('@').first;
-        }
-        final profileRole = profile['role'] as String?;
-        if (isManagementRole(profileRole)) {
-          _currentRole = 'manager';
         }
       } else {
         _currentUserName = _currentUserEmail.split('@').first;
@@ -903,32 +756,6 @@ class KivoraService extends ChangeNotifier {
         await fetchBranch(branchId);
       } catch (e) {
         debugPrint('[Kivora] fetchBranch notice: $e');
-        if (!_branches.any((b) => b.id == branchId)) {
-          String activeCode = '';
-          try {
-            final icRes = await client
-                .from('branch_invite_codes')
-                .select('code')
-                .eq('branch_id', branchId)
-                .eq('is_revoked', false)
-                .order('created_at', ascending: false)
-                .limit(1)
-                .maybeSingle();
-            if (icRes != null && icRes['code'] != null) {
-              activeCode = icRes['code'] as String;
-            }
-          } catch (_) {}
-
-          _updateOrAddBranch(BranchModel(
-            id: branchId,
-            name: 'Techverve',
-            organizationType: 'Organization',
-            address: '',
-            contactPhone: '',
-            inviteCode: activeCode,
-            managerId: userId,
-          ));
-        }
       }
 
       await _persistCurrentSession();
@@ -936,31 +763,9 @@ class KivoraService extends ChangeNotifier {
       return;
     }
 
-    // 3. Check if user is the creator of any branch
-    try {
-      final createdBranch = await client
-          .from('branches')
-          .select()
-          .eq('created_by', userId)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      if (createdBranch != null) {
-        final branch = BranchModel.fromJson(createdBranch);
-        _currentBranchId = branch.id;
-        _currentRole = 'manager';
-        _membershipStatus = 'approved';
-        _updateOrAddBranch(branch);
-        await _persistCurrentSession();
-        notifyListeners();
-        return;
-      }
-    } catch (e) {
-      debugPrint('[Kivora] Created branch fetch notice: $e');
-    }
-
-    // 4. Check branch_membership_requests for pending or rejected status
+    // 3. Check branch_membership_requests for pending or rejected status.
+    // (Branch creators always have a manager assignment, created atomically by
+    // the create_branch RPC, so they are handled in step 2.)
     try {
       final req = await client
           .from('branch_membership_requests')
@@ -995,7 +800,7 @@ class KivoraService extends ChangeNotifier {
       debugPrint('[Kivora] Membership request fetch notice: $e');
     }
 
-    // 5. True unassigned member (query succeeded, confirmed 0 assignments, no created branch, no requests)
+    // 4. True unassigned member (query succeeded, confirmed 0 assignments, no requests)
     _currentRole = 'member';
     _currentBranchId = null;
     _membershipStatus = 'none';
@@ -1036,15 +841,18 @@ class KivoraService extends ChangeNotifier {
     _isAuthenticated = true;
     _isEmailVerified = isEmailVerified;
     _currentUserEmail = email;
-    _currentUserId = email.isNotEmpty ? email : 'usr-current';
+    final liveUserId = AuthService().isLiveMode && AuthService().checkSupabaseReady()
+        ? Supabase.instance.client.auth.currentUser?.id
+        : null;
+    _currentUserId = liveUserId ?? (email.isNotEmpty ? email : 'usr-current');
     _currentUserName = name;
     _currentRole = role;
     _currentBranchId = branchId;
     _isAuthLoading = false;
     _currentApplication = _applications.cast<MembershipApplicationModel?>().firstWhere(
-      (app) => app?.userEmail.toLowerCase() == email.toLowerCase(),
-      orElse: () => null,
-    );
+          (app) => app?.userEmail.toLowerCase() == email.toLowerCase(),
+          orElse: () => null,
+        );
 
     if (_currentApplication != null) {
       _membershipStatus = _currentApplication!.status;
@@ -1077,6 +885,10 @@ class KivoraService extends ChangeNotifier {
     _isEmailVerified = false;
     _membershipStatus = 'none';
     StorageService().clearSession();
+    // Nothing from the previous account may show to the next one.
+    unawaited(ChatService().close());
+    unawaited(DirectMessageService().clearForSignOut());
+    ProfileService().clear();
     notifyListeners();
   }
 
@@ -1134,9 +946,9 @@ class KivoraService extends ChangeNotifier {
 
     // Check in-memory invite codes first
     final icMatch = _inviteCodes.cast<BranchInviteCodeModel?>().firstWhere(
-      (ic) => ic != null && ic.code.trim().toUpperCase() == clean,
-      orElse: () => null,
-    );
+          (ic) => ic != null && ic.code.trim().toUpperCase() == clean,
+          orElse: () => null,
+        );
     if (icMatch != null) {
       if (!icMatch.isActive) return null;
       return getBranchById(icMatch.branchId);
@@ -1144,9 +956,9 @@ class KivoraService extends ChangeNotifier {
 
     // Fallback: check in-memory branches
     return _branches.cast<BranchModel?>().firstWhere(
-      (b) => b?.isActive == true && b?.inviteCode.toUpperCase() == clean,
-      orElse: () => null,
-    );
+          (b) => b?.isActive == true && b?.inviteCode.toUpperCase() == clean,
+          orElse: () => null,
+        );
   }
 
   /// Comprehensive invite-code validation with precise diagnostic status.
@@ -1178,10 +990,17 @@ class KivoraService extends ChangeNotifier {
           if (rpcRes != null && rpcRes is List && rpcRes.isNotEmpty) {
             final row = rpcRes.first as Map<String, dynamic>;
             final bId = row['branch_id'] as String?;
-            final bName = row['branch_name'] as String? ?? 'Techverve';
+            final bName = row['branch_name'] as String? ?? 'Branch';
             final icId = row['invite_code_id'] as String?;
             final isValid = row['is_valid'] as bool? ?? false;
             final statusStr = row['status'] as String? ?? (isValid ? 'valid' : 'invalid');
+            final formFields = row['form_fields'];
+            if (bId != null && formFields is List) {
+              _idFormConfigs[bId] = formFields
+                  .whereType<Map>()
+                  .map((f) => IdFormFieldModel.fromJson(Map<String, dynamic>.from(f)))
+                  .toList();
+            }
 
             // Verify requested branch ID if specified
             if (targetBranchId != null && bId != null && bId != targetBranchId) {
@@ -1198,10 +1017,11 @@ class KivoraService extends ChangeNotifier {
               final branch = BranchModel(
                 id: bId,
                 name: bName,
-                organizationType: 'Organization',
-                address: 'Branch Campus',
-                contactPhone: '',
-                contactEmail: '',
+                organizationType: row['organization_type'] as String? ?? 'Organization',
+                address: row['address'] as String? ?? '',
+                contactPhone: row['contact_phone'] as String? ?? '',
+                contactEmail: row['contact_email'] as String? ?? '',
+                description: row['description'] as String? ?? '',
                 inviteCode: clean,
                 isActive: true,
               );
@@ -1250,6 +1070,13 @@ class KivoraService extends ChangeNotifier {
           }
         } catch (rpcErr) {
           debugPrint('validate_branch_invite_code RPC error: $rpcErr');
+          // Never fall through to the demo data below in LIVE mode.
+          return InviteValidationResult(
+            isValid: false,
+            code: clean,
+            status: InviteCodeStatus.connectionError,
+            errorMessage: 'Could not check the invitation code right now. Please try again.',
+          );
         }
       } catch (e) {
         debugPrint('Supabase connection error during invite validation: $e');
@@ -1264,16 +1091,16 @@ class KivoraService extends ChangeNotifier {
 
     // 2. Demo / Memory / In-Memory Mode
     final icMatch = _inviteCodes.cast<BranchInviteCodeModel?>().firstWhere(
-      (ic) => ic != null && ic.code.trim().toUpperCase() == clean,
-      orElse: () => null,
-    );
+          (ic) => ic != null && ic.code.trim().toUpperCase() == clean,
+          orElse: () => null,
+        );
 
     if (icMatch == null) {
       // Fallback check in demo branches
       final bMatch = _branches.cast<BranchModel?>().firstWhere(
-        (b) => b?.inviteCode.trim().toUpperCase() == clean,
-        orElse: () => null,
-      );
+            (b) => b?.inviteCode.trim().toUpperCase() == clean,
+            orElse: () => null,
+          );
       if (bMatch != null && bMatch.isActive) {
         return InviteValidationResult(
           isValid: true,
@@ -1376,15 +1203,14 @@ class KivoraService extends ChangeNotifier {
             .eq('branch_id', branchId)
             .order('created_at', ascending: false);
 
-        final list = (res as List)
-            .map((row) => BranchInviteCodeModel.fromJson(row as Map<String, dynamic>))
-            .toList();
+        final list = (res as List).map((row) => BranchInviteCodeModel.fromJson(row as Map<String, dynamic>)).toList();
         _inviteCodes.removeWhere((ic) => ic.branchId == branchId);
         _inviteCodes.addAll(list);
         notifyListeners();
         return list;
       } catch (e) {
         debugPrint('[Kivora] fetchInviteCodesForBranch error: $e');
+        throw StateError('Could not load invite codes. Check your connection and try again.');
       }
     }
     return _inviteCodes.where((ic) => ic.branchId == branchId).toList();
@@ -1394,9 +1220,28 @@ class KivoraService extends ChangeNotifier {
   Future<BranchInviteCodeModel?> getActiveInviteCodeForBranch(String branchId) async {
     final list = await fetchInviteCodesForBranch(branchId);
     return list.cast<BranchInviteCodeModel?>().firstWhere(
-      (ic) => ic != null && ic.isActive,
-      orElse: () => list.isNotEmpty ? list.first : null,
-    );
+          (ic) => ic != null && ic.isActive,
+          orElse: () => list.isNotEmpty ? list.first : null,
+        );
+  }
+
+  /// Invite codes members can type reliably: 4-32 letters, digits or dashes.
+  static final RegExp inviteCodePattern = RegExp(r'^[A-Z0-9][A-Z0-9-]{2,30}[A-Z0-9]$');
+
+  /// Returns a readable problem with [code] (already trimmed and upper-cased), or null if it is valid.
+  static String? inviteCodeProblem(String code) {
+    if (code.length < 4) return 'Invite code must be at least 4 characters.';
+    if (code.length > 32) return 'Invite code must be at most 32 characters.';
+    if (!inviteCodePattern.hasMatch(code)) {
+      return 'Use only letters, numbers and dashes, starting and ending with a letter or number.';
+    }
+    return null;
+  }
+
+  /// A 3-character code prefix from a branch name (letters and digits only), or KIV.
+  static String inviteCodePrefixFor(String? branchName) {
+    final clean = (branchName ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return clean.length >= 3 ? clean.substring(0, 3) : 'KIV';
   }
 
   /// Generates a cryptographically random, human-friendly invitation code.
@@ -1411,6 +1256,24 @@ class KivoraService extends ChangeNotifier {
     return '$prefix-$numSuffix-${buffer.toString()}';
   }
 
+  /// Whether [code] is free across every branch (case-insensitive), as the
+  /// server sees it. Null when it cannot be checked (offline or before the
+  /// database update); the unique index still rejects duplicates on save.
+  Future<bool?> isBranchCodeAvailable(String code) async {
+    final clean = code.trim().toUpperCase();
+    if (!AuthService().isLiveMode || !AuthService().checkSupabaseReady()) {
+      return !branches.any((b) => b.inviteCode.toUpperCase() == clean) &&
+          !_inviteCodes.any((c) => c.code.toUpperCase() == clean);
+    }
+    try {
+      final r = await Supabase.instance.client.rpc('is_branch_code_available', params: {'p_code': clean});
+      return r is bool ? r : null;
+    } catch (e) {
+      debugPrint('[Kivora] code availability check failed: $e');
+      return null;
+    }
+  }
+
   /// Creates a new invite code for a branch.
   /// If [revokeExisting] is true, marks prior active codes for this branch as revoked.
   Future<BranchInviteCodeModel> createInviteCode({
@@ -1422,9 +1285,9 @@ class KivoraService extends ChangeNotifier {
     bool revokeExisting = true,
   }) async {
     final cleanCode = code.trim().toUpperCase();
-    if (cleanCode.length < 4) {
-      throw ArgumentError('Invite code must be at least 4 characters.');
-    }
+    final problem = inviteCodeProblem(cleanCode);
+    if (problem != null) throw StateError(problem);
+    if (maxUses != null && maxUses < 1) throw StateError('Maximum uses must be at least 1.');
 
     final newId = 'ic-${DateTime.now().millisecondsSinceEpoch}';
     final DateTime? expiry = expiresAt;
@@ -1444,36 +1307,76 @@ class KivoraService extends ChangeNotifier {
 
     if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
       final client = Supabase.instance.client;
-      final userId = client.auth.currentUser?.id ?? _currentUserId;
+      final currentUser = client.auth.currentUser;
+      if (currentUser == null) {
+        throw StateError('Your session has expired. Please sign in again.');
+      }
+      if (branchId.trim().isEmpty) {
+        throw StateError('No active branch selected. Please create or select a branch first.');
+      }
+      final userId = currentUser.id;
 
+      // Codes are unique across every branch (case-insensitive). Ask first for a
+      // clear message; the unique index still decides if two people race.
+      try {
+        final available = await client.rpc('is_branch_code_available', params: {'p_code': cleanCode});
+        if (available == false) {
+          throw StateError('The code "$cleanCode" is already in use. Please choose a different code.');
+        }
+      } on PostgrestException catch (e) {
+        debugPrint('[Kivora] code availability check skipped: ${e.code}');
+      }
+
+      final Map<String, dynamic> insertRes;
+      try {
+        insertRes = await client
+            .from('branch_invite_codes')
+            .insert({
+              'branch_id': branchId,
+              'code': cleanCode,
+              'created_by': userId,
+              'allowed_roles': allowedRoles,
+              if (maxUses != null) 'max_uses': maxUses,
+              if (expiry != null) 'expires_at': expiry.toUtc().toIso8601String(),
+              'used_count': 0,
+              'is_revoked': false,
+            })
+            .select()
+            .single();
+      } on PostgrestException catch (e) {
+        if (e.code == '23505') {
+          throw StateError('The invite code "$cleanCode" is already in use. Please choose a different code.');
+        }
+        if (e.code == '42501') {
+          throw StateError(
+            'You do not have manager permission for this branch. Please sign out and sign in again, or create a branch first.',
+          );
+        }
+        rethrow;
+      }
+
+      final created = BranchInviteCodeModel.fromJson(insertRes);
+
+      // Only once the new code exists: retire the branch's other codes, so a failed
+      // insert (e.g. a duplicate code) never leaves the branch without a working code.
       if (revokeExisting) {
         try {
           await client
               .from('branch_invite_codes')
               .update({'is_revoked': true})
               .eq('branch_id', branchId)
-              .eq('is_revoked', false);
+              .eq('is_revoked', false)
+              .neq('id', created.id);
         } catch (e) {
-          debugPrint('Revoke existing codes note: $e');
+          debugPrint('[Kivora] Could not revoke older invite codes: $e');
         }
       }
 
-      final insertRes = await client.from('branch_invite_codes').insert({
-        'branch_id': branchId,
-        'code': cleanCode,
-        'created_by': userId,
-        'allowed_roles': allowedRoles,
-        if (maxUses != null) 'max_uses': maxUses,
-        if (expiry != null) 'expires_at': expiry.toIso8601String(),
-        'used_count': 0,
-        'is_revoked': false,
-      }).select().single();
-
-      final created = BranchInviteCodeModel.fromJson(insertRes);
-
       try {
         await client.from('branches').update({'branch_code': cleanCode}).eq('id', branchId);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[Kivora] branch code not updated (invite code is still active): $e');
+      }
 
       if (revokeExisting) {
         for (int i = 0; i < _inviteCodes.length; i++) {
@@ -1488,7 +1391,10 @@ class KivoraService extends ChangeNotifier {
       return created;
     }
 
-    // Demo Mode
+    // In-memory store (tests): same uniqueness rule as the database.
+    if (_inviteCodes.any((ic) => ic.code.trim().toUpperCase() == cleanCode)) {
+      throw StateError('The invite code "$cleanCode" is already in use. Please choose a different code.');
+    }
     if (revokeExisting) {
       for (int i = 0; i < _inviteCodes.length; i++) {
         if (_inviteCodes[i].branchId == branchId) {
@@ -1528,15 +1434,17 @@ class KivoraService extends ChangeNotifier {
       if (clearExpiresAt) {
         updates['expires_at'] = null;
       } else if (expiresAt != null) {
-        updates['expires_at'] = expiresAt.toIso8601String();
+        updates['expires_at'] = expiresAt.toUtc().toIso8601String();
       }
 
-      final res = await client
-          .from('branch_invite_codes')
-          .update(updates)
-          .eq('id', inviteCodeId)
-          .select()
-          .single();
+      final Map<String, dynamic> res;
+      try {
+        res = await client.from('branch_invite_codes').update(updates).eq('id', inviteCodeId).select().single();
+      } on PostgrestException catch (e) {
+        debugPrint('[Kivora] updateInviteCode error: ${e.code} ${e.message}');
+        if (e.code == '23505') throw StateError('That invite code is already in use.');
+        throw StateError('Could not update the invite code. You may not have manager access to this branch.');
+      }
 
       final updated = BranchInviteCodeModel.fromJson(res);
       final idx = _inviteCodes.indexWhere((ic) => ic.id == inviteCodeId);
@@ -1584,16 +1492,32 @@ class KivoraService extends ChangeNotifier {
     );
   }
 
-  /// Reactivates a previously revoked invite code.
+  /// Reactivates a previously revoked invite code and makes it the branch's only
+  /// active code. Expired or used-up codes cannot be reactivated: create a new one.
   Future<void> reactivateInviteCode({
     required String inviteCodeId,
     required String branchId,
   }) async {
-    await updateInviteCode(
+    final existing = _inviteCodes.where((ic) => ic.id == inviteCodeId).firstOrNull;
+    if (existing != null && existing.isExpired) {
+      throw StateError('This code has expired. Create a new code instead.');
+    }
+    if (existing != null && existing.isExhausted) {
+      throw StateError('This code has reached its maximum uses. Create a new code instead.');
+    }
+    final reactivated = await updateInviteCode(
       inviteCodeId: inviteCodeId,
       branchId: branchId,
       isRevoked: false,
     );
+    // Retire the other active codes only after this one is live again.
+    final others =
+        _inviteCodes.where((ic) => ic.branchId == branchId && ic.id != inviteCodeId && !ic.isRevoked).toList();
+    for (final other in others) {
+      await updateInviteCode(inviteCodeId: other.id, branchId: branchId, isRevoked: true);
+    }
+    _updateBranchInviteCode(branchId, reactivated.code);
+    notifyListeners();
   }
 
   void _updateBranchInviteCode(String branchId, String newCode) {
@@ -1617,9 +1541,9 @@ class KivoraService extends ChangeNotifier {
 
   BranchModel? getBranchById(String id) {
     return _branches.cast<BranchModel?>().firstWhere(
-      (b) => b?.id == id,
-      orElse: () => null,
-    );
+          (b) => b?.id == id,
+          orElse: () => null,
+        );
   }
 
   void _updateOrAddBranch(BranchModel branch) {
@@ -1659,11 +1583,21 @@ class KivoraService extends ChangeNotifier {
     _currentBranchId = newId;
 
     _idFormConfigs[newId] = [
-      IdFormFieldModel(id: 'photo', label: 'Photo Upload', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
-      IdFormFieldModel(id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
-      IdFormFieldModel(id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
-      IdFormFieldModel(id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
-      IdFormFieldModel(id: 'identifier', label: 'Identifier / ID Number', type: FieldType.text, isRequired: true, isEnabled: true, order: 4),
+      IdFormFieldModel(
+          id: 'photo', label: 'Photo Upload', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
+      IdFormFieldModel(
+          id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
+      IdFormFieldModel(
+          id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
+      IdFormFieldModel(
+          id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
+      IdFormFieldModel(
+          id: 'identifier',
+          label: 'Identifier / ID Number',
+          type: FieldType.text,
+          isRequired: true,
+          isEnabled: true,
+          order: 4),
     ];
 
     notifyListeners();
@@ -1687,7 +1621,7 @@ class KivoraService extends ChangeNotifier {
       if (!AuthService().checkSupabaseReady()) {
         throw StateError(
           'Live database is not connected or credentials are not configured. '
-          'Please ensure SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY) are set, or switch to Demo Mode.',
+          'Please ensure SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY) are set.',
         );
       }
 
@@ -1708,97 +1642,37 @@ class KivoraService extends ChangeNotifier {
         return _lastCreatedBranch!;
       }
 
+      // Single atomic RPC: organization, branch, manager assignment, invite code
+      // and default ID form are created together or not at all. The caller is
+      // derived from the session token on the server.
       try {
-        final branchId = generateUuidV4();
-        final orgId = generateUuidV4();
-
-        final codePrefix = name.trim().replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
-        final safePrefix = codePrefix.isEmpty ? 'KIV' : (codePrefix.length > 5 ? codePrefix.substring(0, 5) : codePrefix);
-        final uniqueSuffix = (Random().nextInt(9000) + 1000).toString();
-        final inviteCode = '$safePrefix-$uniqueSuffix';
-
-        // Step A: Insert organization
-        await client.from('organizations').insert({
-          'id': orgId,
-          'name': '$name Organization',
-          'organization_type': organizationType.toLowerCase(),
+        final dynamic res = await client.rpc('create_branch', params: {
+          'p_name': name.trim(),
+          'p_org_type': organizationType,
+          'p_address': address,
+          'p_contact_phone': contactPhone,
+          'p_contact_email': contactEmail,
+          'p_description': description,
         });
-
-        // Step B: Insert branch record
-        await client.from('branches').insert({
-          'id': branchId,
-          'organization_id': orgId,
-          'name': name,
-          'branch_code': inviteCode,
-          'description': description,
-          'address': address,
-          'contact_phone': contactPhone,
-          'contact_email': contactEmail,
-          'created_by': userId,
-        });
-
-        // Step C: Assign current user as initial branch manager
-        await client.from('user_branch_assignments').insert({
-          'user_id': userId,
-          'branch_id': branchId,
-          'role': 'branch_manager',
-          'is_active': true,
-        });
-
-        // Step D: Create invite code entry
-        try {
-          await client.from('branch_invite_codes').insert({
-            'branch_id': branchId,
-            'code': inviteCode,
-            'created_by': userId,
-            'expires_at': DateTime.now().add(const Duration(days: 365)).toIso8601String(),
-          });
-        } catch (e) {
-          debugPrint('branch_invite_codes insertion note: $e');
-        }
-
-        // Step E: Create default branch_id_form_configs entry
-        try {
-          await client.from('branch_id_form_configs').insert({
-            'branch_id': branchId,
-            'fields': [
-              {'id': 'photo', 'label': 'Identity Photo', 'type': 'photo', 'isRequired': true, 'isEnabled': true, 'order': 0},
-              {'id': 'full_name', 'label': 'Full Name', 'type': 'text', 'isRequired': true, 'isEnabled': true, 'order': 1},
-              {'id': 'email', 'label': 'Email Address', 'type': 'email', 'isRequired': true, 'isEnabled': true, 'order': 2},
-              {'id': 'phone', 'label': 'Phone Number', 'type': 'phone', 'isRequired': true, 'isEnabled': true, 'order': 3},
-              {'id': 'student_id', 'label': 'Student / Employee ID', 'type': 'text', 'isRequired': true, 'isEnabled': true, 'order': 4},
-            ],
-          });
-        } catch (e) {
-          debugPrint('branch_id_form_configs insertion note: $e');
-        }
-
-        final created = BranchModel(
-          id: branchId,
-          name: name,
-          organizationType: organizationType,
-          address: address,
-          contactPhone: contactPhone,
-          contactEmail: contactEmail,
-          description: description,
-          inviteCode: inviteCode,
-          isActive: true,
-          managerId: currentUser?.email ?? userId,
-        );
+        final row = Map<String, dynamic>.from(res as Map);
+        final created = BranchModel.fromJson(row);
 
         _updateOrAddBranch(created);
-        _currentBranchId = branchId;
+        _currentBranchId = created.id;
+        _currentRole = 'manager';
+        _membershipStatus = 'approved';
         _lastCreatedBranch = created;
+        _idFormConfigs.remove(created.id);
 
-        await StorageService().saveSession(branchId: branchId);
+        await _persistCurrentSession();
         await StorageService().clearBranchDraft();
         _branchDraft = null;
 
         notifyListeners();
         return created;
-      } catch (e) {
-        debugPrint('Supabase branch creation error in LIVE mode: $e');
-        rethrow;
+      } on PostgrestException catch (e) {
+        debugPrint('[Kivora] create_branch failed: ${e.code} ${e.message}');
+        throw StateError(_friendlyDbError(e, 'Could not create the branch.'));
       }
     }
 
@@ -1852,11 +1726,7 @@ class KivoraService extends ChangeNotifier {
 
       try {
         final client = Supabase.instance.client;
-        final res = await client
-            .from('branches')
-            .select()
-            .eq('id', branchId)
-            .maybeSingle();
+        final res = await client.from('branches').select().eq('id', branchId).maybeSingle();
 
         if (res != null) {
           final branch = BranchModel.fromJson(res);
@@ -1943,6 +1813,24 @@ class KivoraService extends ChangeNotifier {
 
   // --- Identification Form Configuration Controls for Manager ---
 
+  static List<IdFormFieldModel> _defaultIdFormFields() => [
+        IdFormFieldModel(
+            id: 'photo', label: 'Identity Photo', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
+        IdFormFieldModel(
+            id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
+        IdFormFieldModel(
+            id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
+        IdFormFieldModel(
+            id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
+        IdFormFieldModel(
+            id: 'student_id',
+            label: 'Student / Employee ID',
+            type: FieldType.text,
+            isRequired: true,
+            isEnabled: true,
+            order: 4),
+      ];
+
   List<IdFormFieldModel> getIdFormConfig(String branchId) {
     final list = _idFormConfigs[branchId];
     if (list != null) {
@@ -1950,18 +1838,53 @@ class KivoraService extends ChangeNotifier {
       sorted.sort((a, b) => a.order.compareTo(b.order));
       return sorted;
     }
-    // Default form configuration
-    return [
-      IdFormFieldModel(id: 'photo', label: 'Photo Upload', type: FieldType.photo, isRequired: true, isEnabled: true, order: 0),
-      IdFormFieldModel(id: 'full_name', label: 'Full Name', type: FieldType.text, isRequired: true, isEnabled: true, order: 1),
-      IdFormFieldModel(id: 'email', label: 'Email Address', type: FieldType.email, isRequired: true, isEnabled: true, order: 2),
-      IdFormFieldModel(id: 'phone', label: 'Phone Number', type: FieldType.phone, isRequired: true, isEnabled: true, order: 3),
-      IdFormFieldModel(id: 'student_id', label: 'Student / Employee ID', type: FieldType.text, isRequired: true, isEnabled: true, order: 4),
-    ];
+    return _defaultIdFormFields();
   }
 
-  void saveIdFormConfig(String branchId, List<IdFormFieldModel> newFields) {
-    _idFormConfigs[branchId] = List.from(newFields);
+  /// Loads the branch's identification form from the database (LIVE mode).
+  Future<List<IdFormFieldModel>> loadIdFormConfig(String branchId) async {
+    if (AuthService().isLiveMode && AuthService().checkSupabaseReady() && branchId.isNotEmpty) {
+      try {
+        final row = await Supabase.instance.client
+            .from('branch_id_form_configs')
+            .select('fields')
+            .eq('branch_id', branchId)
+            .maybeSingle();
+        final fields = row?['fields'];
+        if (fields is List) {
+          _idFormConfigs[branchId] =
+              fields.whereType<Map>().map((f) => IdFormFieldModel.fromJson(Map<String, dynamic>.from(f))).toList();
+          notifyListeners();
+        }
+      } catch (e) {
+        debugPrint('[Kivora] loadIdFormConfig error: $e');
+      }
+    }
+    return getIdFormConfig(branchId);
+  }
+
+  /// Saves the form locally and, in LIVE mode, to branch_id_form_configs.
+  /// Throws a [StateError] with a readable message if the save fails.
+  Future<void> saveIdFormConfig(String branchId, List<IdFormFieldModel> newFields) async {
+    final ordered = List<IdFormFieldModel>.from(newFields);
+    for (int i = 0; i < ordered.length; i++) {
+      ordered[i].order = i;
+    }
+    if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
+      try {
+        await Supabase.instance.client.from('branch_id_form_configs').upsert(
+          {
+            'branch_id': branchId,
+            'fields': ordered.map((f) => f.toJson()).toList(),
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          onConflict: 'branch_id',
+        );
+      } on PostgrestException catch (e) {
+        throw StateError(_friendlyDbError(e, 'Could not save the form settings.'));
+      }
+    }
+    _idFormConfigs[branchId] = ordered;
     notifyListeners();
   }
 
@@ -1975,7 +1898,8 @@ class KivoraService extends ChangeNotifier {
     }
   }
 
-  void addCustomField(String branchId, {
+  void addCustomField(
+    String branchId, {
     required String label,
     required FieldType type,
     bool isRequired = false,
@@ -2019,6 +1943,8 @@ class KivoraService extends ChangeNotifier {
 
   // --- Membership Applications ---
 
+  /// Records an application in local state only (DEMO mode, and the local
+  /// mirror of a request that LIVE mode has already saved).
   MembershipApplicationModel submitApplication({
     required String branchId,
     required String inviteCode,
@@ -2028,13 +1954,13 @@ class KivoraService extends ChangeNotifier {
     required Map<String, dynamic> submittedData,
     bool photoAttached = false,
     String? photoUrl,
+    String? applicationId,
   }) {
     final branch = getBranchById(branchId);
     final branchName = branch?.name ?? 'Branch';
-    final assignedAppId = 'app-${DateTime.now().millisecondsSinceEpoch}';
 
     final app = MembershipApplicationModel(
-      id: assignedAppId,
+      id: applicationId ?? 'app-${DateTime.now().millisecondsSinceEpoch}',
       userId: _currentUserId,
       userName: userName,
       userEmail: userEmail,
@@ -2055,115 +1981,122 @@ class KivoraService extends ChangeNotifier {
     _currentBranchId = branchId;
     _membershipStatus = 'pending';
 
-    // Increment usedCount in in-memory invite code (mirrors Supabase trigger in demo mode)
-    final cleanCode = inviteCode.trim().toUpperCase();
-    final icIndex = _inviteCodes.indexWhere((c) =>
-        (inviteCodeId != null && c.id == inviteCodeId) ||
-        (c.branchId == branchId && c.code.toUpperCase() == cleanCode));
-    if (icIndex != -1) {
-      final oldCode = _inviteCodes[icIndex];
-      _inviteCodes[icIndex] = oldCode.copyWith(usedCount: oldCode.usedCount + 1);
+    if (!AuthService().isLiveMode) {
+      // Mirrors the database trigger that counts invite usage.
+      final cleanCode = inviteCode.trim().toUpperCase();
+      final icIndex = _inviteCodes.indexWhere((c) =>
+          (inviteCodeId != null && c.id == inviteCodeId) ||
+          (c.branchId == branchId && c.code.toUpperCase() == cleanCode));
+      if (icIndex != -1) {
+        final oldCode = _inviteCodes[icIndex];
+        _inviteCodes[icIndex] = oldCode.copyWith(usedCount: oldCode.usedCount + 1);
+      }
     }
 
+    StorageService().saveSession(branchId: branchId, membershipStatus: 'pending');
     notifyListeners();
-
-    // In LIVE MODE: Asynchronously persist to Supabase in background
-    if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
-      _persistMembershipRequestToSupabase(
-        branchId: branchId,
-        inviteCode: inviteCode,
-        inviteCodeId: inviteCodeId,
-        photoUrl: photoUrl,
-        submittedData: submittedData,
-      );
-    }
-
     return app;
   }
 
-  Future<void> _persistMembershipRequestToSupabase({
+  /// Submits a membership request. In LIVE mode the request is saved through
+  /// the submit_membership_request RPC (which re-validates the invite code on
+  /// the server) before anything is shown as pending. Throws [StateError] with
+  /// a readable message on failure.
+  Future<MembershipApplicationModel> submitMembershipRequest({
     required String branchId,
     required String inviteCode,
     String? inviteCodeId,
-    String? photoUrl,
-    Map<String, dynamic>? submittedData,
+    required String userName,
+    required String userEmail,
+    required Map<String, dynamic> submittedData,
+    bool photoAttached = false,
+    String? photoPath,
   }) async {
-    try {
-      final client = Supabase.instance.client;
-      final currentUserId = client.auth.currentUser?.id ?? _currentUserId;
+    String? requestId;
+    String resolvedBranchId = branchId;
 
-      // If inviteCodeId is not supplied, resolve via validateInviteCodeDetailed RPC
-      String? resolvedInviteId = inviteCodeId;
-      if (resolvedInviteId == null || resolvedInviteId.isEmpty) {
-        final valRes = await validateInviteCodeDetailed(inviteCode, targetBranchId: branchId);
-        resolvedInviteId = valRes.inviteCodeId;
+    if (AuthService().isLiveMode) {
+      if (!AuthService().checkSupabaseReady()) {
+        throw StateError('The app is not connected to the Kivora database.');
       }
-
-      final insertPayload = <String, dynamic>{
-        'branch_id': branchId,
-        'user_id': currentUserId,
-        'requested_role': 'member',
-        'status': 'pending',
-        if (resolvedInviteId != null) 'invite_code_id': resolvedInviteId,
-        if (photoUrl != null && photoUrl.isNotEmpty) 'photo_url': photoUrl,
-        if (submittedData != null && submittedData.isNotEmpty) 'submitted_data': submittedData,
-      };
-
-      await client.from('branch_membership_requests').insert(insertPayload);
-      debugPrint('[Kivora] Live membership request persisted to Supabase.');
-
-      // If photoUrl is available, update profile avatar_url
-      if (photoUrl != null && photoUrl.isNotEmpty) {
-        try {
-          await client.from('profiles').update({'avatar_url': photoUrl}).eq('id', currentUserId);
-        } catch (e) {
-          debugPrint('Profile avatar update note: $e');
-        }
+      try {
+        final dynamic res = await Supabase.instance.client.rpc('submit_membership_request', params: {
+          'p_invite_code': inviteCode,
+          'p_submitted_data': submittedData,
+          'p_photo_path': photoPath,
+        });
+        final row = Map<String, dynamic>.from(res as Map);
+        requestId = row['id'] as String?;
+        resolvedBranchId = row['branch_id'] as String? ?? branchId;
+        inviteCodeId = row['invite_code_id'] as String? ?? inviteCodeId;
+      } on PostgrestException catch (e) {
+        throw StateError(_friendlyDbError(e, 'Could not submit your request.'));
       }
-    } catch (e) {
-      debugPrint('Supabase _persistMembershipRequestToSupabase error: $e');
     }
+
+    return submitApplication(
+      branchId: resolvedBranchId,
+      inviteCode: inviteCode,
+      inviteCodeId: inviteCodeId,
+      userName: userName,
+      userEmail: userEmail,
+      submittedData: submittedData,
+      photoAttached: photoAttached,
+      photoUrl: photoPath,
+      applicationId: requestId,
+    );
   }
 
   Future<List<MembershipApplicationModel>> fetchApplicationsForBranch(String branchId) async {
     if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
       try {
         final client = Supabase.instance.client;
+        // Two foreign keys point at profiles (user_id, reviewed_by), so the
+        // embed must name the one we want or PostgREST rejects the query.
         final res = await client
             .from('branch_membership_requests')
-            .select('id, branch_id, user_id, invite_code_id, requested_role, status, photo_url, submitted_data, created_at, profiles(full_name, email, avatar_url), branches(name, branch_code), branch_invite_codes(code)')
+            .select('id, branch_id, user_id, invite_code_id, requested_role, status, decision_reason, '
+                'photo_url, submitted_data, created_at, reviewed_at, '
+                'applicant:profiles!branch_membership_requests_user_id_fkey(full_name, email, avatar_url), '
+                'branches(name, branch_code), branch_invite_codes(code)')
             .eq('branch_id', branchId)
             .order('created_at', ascending: false);
 
-        _applications.removeWhere((a) => a.branchId == branchId);
+        final apps = <MembershipApplicationModel>[];
         for (final row in res) {
-          final profile = row['profiles'] as Map<String, dynamic>?;
+          final profile = row['applicant'] as Map<String, dynamic>?;
           final branchData = row['branches'] as Map<String, dynamic>?;
           final inviteData = row['branch_invite_codes'] as Map<String, dynamic>?;
-          final avatarUrl = profile?['avatar_url'] as String?;
           final directPhoto = row['photo_url'] as String?;
-          final photo = (directPhoto != null && directPhoto.isNotEmpty) ? directPhoto : avatarUrl;
-          final code = inviteData?['code'] as String? ?? branchData?['branch_code'] as String? ?? '';
-          final app = MembershipApplicationModel(
+          final photoRef =
+              (directPhoto != null && directPhoto.isNotEmpty) ? directPhoto : profile?['avatar_url'] as String?;
+          final photo = await resolvePhotoUrl(photoRef);
+          apps.add(MembershipApplicationModel(
             id: row['id'] as String,
             userId: row['user_id'] as String,
-            userName: profile?['full_name'] as String? ?? 'Prospective Member',
+            userName: profile?['full_name'] as String? ?? 'Applicant',
             userEmail: profile?['email'] as String? ?? '',
             branchId: row['branch_id'] as String,
-            branchName: branchData?['name'] as String? ?? 'Techverve',
-            inviteCode: code,
+            branchName: branchData?['name'] as String? ?? 'Branch',
+            inviteCode: inviteData?['code'] as String? ?? branchData?['branch_code'] as String? ?? '',
             inviteCodeId: row['invite_code_id'] as String?,
-            submittedData: (row['submitted_data'] is Map) ? Map<String, dynamic>.from(row['submitted_data'] as Map) : {},
-            photoAttached: photo != null && photo.isNotEmpty,
+            submittedData:
+                (row['submitted_data'] is Map) ? Map<String, dynamic>.from(row['submitted_data'] as Map) : {},
+            photoAttached: photo != null,
             photoUrl: photo,
             status: row['status'] as String? ?? 'pending',
             submittedAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
-          );
-          _applications.add(app);
+            reviewedAt: DateTime.tryParse(row['reviewed_at']?.toString() ?? ''),
+            reviewerNotes: row['decision_reason'] as String?,
+          ));
         }
+        _applications.removeWhere((a) => a.branchId == branchId);
+        _applications.addAll(apps);
         notifyListeners();
       } catch (e) {
         debugPrint('Supabase fetchApplicationsForBranch error: $e');
+        _lastError = 'Could not load membership requests.';
+        rethrow;
       }
     }
     return getApplicationsForBranch(branchId);
@@ -2176,7 +2109,8 @@ class KivoraService extends ChangeNotifier {
         final client = Supabase.instance.client;
         final res = await client
             .from('user_branch_assignments')
-            .select('id, user_id, role, is_active, created_at, profiles(full_name, email, phone_number, avatar_url), branches(name)')
+            .select(
+                'id, user_id, role, is_active, created_at, profiles(full_name, email, phone_number, avatar_url, identifier_code), branches(name)')
             .eq('branch_id', branchId)
             .eq('is_active', true);
 
@@ -2192,11 +2126,13 @@ class KivoraService extends ChangeNotifier {
             email: profile?['email'] as String? ?? '',
             phone: profile?['phone_number'] as String? ?? '',
             branchId: branchId,
-            branchName: branchData?['name'] as String? ?? 'Techverve',
+            branchName: branchData?['name'] as String? ?? 'Branch',
             role: (row['role'] as String? ?? 'member').toUpperCase(),
             status: (row['is_active'] as bool? ?? true) ? 'Active' : 'Inactive',
             photoAttached: avatar != null && avatar.isNotEmpty,
-            submittedFields: {},
+            submittedFields: {
+              if (profile?['identifier_code'] != null) 'ID': profile!['identifier_code'],
+            },
             joinedAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
           );
           _members[memId] = mem;
@@ -2210,27 +2146,35 @@ class KivoraService extends ChangeNotifier {
     return _members.values.toList();
   }
 
+  /// Updates the cached display name after the profile was saved elsewhere.
+  void applyCurrentUserName(String name) {
+    if (name.trim().isEmpty) return;
+    _currentUserName = name.trim();
+    _persistCurrentSession();
+    notifyListeners();
+  }
+
   /// Updates authenticated user profile in Supabase and local state
   Future<void> updateUserProfile({
     required String name,
     String? phone,
     String? studentId,
   }) async {
-    _currentUserName = name.trim();
     if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
+      final client = Supabase.instance.client;
+      final userId = client.auth.currentUser?.id;
+      if (userId == null) throw StateError('Please sign in again.');
       try {
-        final client = Supabase.instance.client;
-        final userId = client.auth.currentUser?.id ?? _currentUserId;
         await client.from('profiles').update({
-          'full_name': _currentUserName,
+          'full_name': name.trim(),
           if (phone != null && phone.isNotEmpty) 'phone_number': phone.trim(),
           if (studentId != null && studentId.isNotEmpty) 'identifier_code': studentId.trim(),
-          'updated_at': DateTime.now().toIso8601String(),
         }).eq('id', userId);
-      } catch (e) {
-        debugPrint('[Kivora] updateUserProfile Supabase error: $e');
+      } on PostgrestException catch (e) {
+        throw StateError(_friendlyDbError(e, 'Could not save your profile.'));
       }
     }
+    _currentUserName = name.trim();
     await _persistCurrentSession();
     notifyListeners();
   }
@@ -2249,96 +2193,97 @@ class KivoraService extends ChangeNotifier {
 
   MembershipApplicationModel? getApplicationById(String appId) {
     return _applications.cast<MembershipApplicationModel?>().firstWhere(
-      (a) => a?.id == appId,
-      orElse: () => null,
-    );
+          (a) => a?.id == appId,
+          orElse: () => null,
+        );
   }
 
-  Future<void> approveApplication(String applicationId) async {
+  Future<void> approveApplication(String applicationId) => _reviewApplication(applicationId, 'approved');
+
+  Future<void> rejectApplication(String applicationId, {String? reason}) =>
+      _reviewApplication(applicationId, 'rejected', reason: reason);
+
+  /// Records a manager's decision. In LIVE mode the decision goes through the
+  /// Kivora server (which also emails the applicant); if the server cannot be
+  /// reached, the database RPC is called directly so the decision still saves.
+  Future<void> _reviewApplication(String applicationId, String decision, {String? reason}) async {
     final app = getApplicationById(applicationId);
-    if (app != null) {
-      if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
+    if (app == null) return;
+
+    if (AuthService().isLiveMode) {
+      if (!AuthService().checkSupabaseReady()) {
+        throw StateError('The app is not connected to the Kivora database.');
+      }
+      bool saved = false;
+      try {
+        final response = await AuthService().postJson(
+          '/api/membership/review',
+          {
+            'requestId': applicationId,
+            'status': decision,
+            if (reason != null && reason.trim().isNotEmpty) 'reviewNote': reason.trim(),
+          },
+          authenticated: true,
+          timeout: const Duration(seconds: 20),
+        );
+        if (response.isSuccess) {
+          saved = true;
+        } else if (response.statusCode < 500) {
+          throw StateError(response.error ?? 'Could not save the decision.');
+        }
+      } on ApiUnreachableException catch (e) {
+        debugPrint('[Kivora] Review API unreachable, using database directly: $e');
+      }
+
+      if (!saved) {
         try {
-          final client = Supabase.instance.client;
-          final reviewerId = client.auth.currentUser?.id;
-          await client
-              .from('branch_membership_requests')
-              .update({
-                'status': 'approved',
-                'reviewed_by': reviewerId,
-                'reviewed_at': DateTime.now().toIso8601String(),
-              })
-              .eq('id', applicationId);
-          debugPrint('[Kivora] Supabase membership request approved: $applicationId');
-        } catch (e) {
-          debugPrint('Supabase approveApplication error: $e');
+          await Supabase.instance.client.rpc('review_membership_request', params: {
+            'p_request_id': applicationId,
+            'p_decision': decision,
+            'p_reason': reason,
+          });
+        } on PostgrestException catch (e) {
+          throw StateError(_friendlyDbError(e, 'Could not save the decision.'));
         }
       }
-
-      app.status = 'approved';
-      app.reviewedAt = DateTime.now();
-
-      final memId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
-      final phone = app.submittedData['phone']?.toString() ?? '+234 800 000 0000';
-      _members[memId] = MemberProfileModel(
-        memberId: memId,
-        name: app.userName,
-        email: app.userEmail,
-        phone: phone,
-        branchId: app.branchId,
-        branchName: app.branchName,
-        role: 'Member',
-        status: 'Active',
-        photoAttached: app.photoAttached,
-        submittedFields: Map.from(app.submittedData),
-        joinedAt: DateTime.now(),
-      );
-
-      if (_currentUserEmail.toLowerCase() == app.userEmail.toLowerCase()) {
-        _currentRole = 'member';
-        _currentApplication = app;
-        _membershipStatus = 'approved';
-      }
-
-      notifyListeners();
     }
+
+    app.status = decision;
+    app.reviewedAt = DateTime.now();
+    app.reviewerNotes = reason;
+
+    if (decision == 'approved') {
+      if (AuthService().isLiveMode) {
+        await fetchBranchMembers(app.branchId);
+      } else {
+        final memId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
+        _members[memId] = MemberProfileModel(
+          memberId: memId,
+          name: app.userName,
+          email: app.userEmail,
+          phone: app.submittedData['phone']?.toString() ?? '',
+          branchId: app.branchId,
+          branchName: app.branchName,
+          role: 'Member',
+          status: 'Active',
+          photoAttached: app.photoAttached,
+          submittedFields: Map.from(app.submittedData),
+          joinedAt: DateTime.now(),
+        );
+      }
+    }
+
+    if (_currentUserEmail.toLowerCase() == app.userEmail.toLowerCase()) {
+      _currentApplication = app;
+      _membershipStatus = decision;
+      if (decision == 'approved') _currentRole = 'member';
+    }
+    notifyListeners();
   }
 
-  Future<void> rejectApplication(String applicationId, {String? reason}) async {
-    final app = getApplicationById(applicationId);
-    if (app != null) {
-      if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
-        try {
-          final client = Supabase.instance.client;
-          final reviewerId = client.auth.currentUser?.id;
-          await client
-              .from('branch_membership_requests')
-              .update({
-                'status': 'rejected',
-                'decision_reason': reason ?? 'Application declined by manager',
-                'reviewed_by': reviewerId,
-                'reviewed_at': DateTime.now().toIso8601String(),
-              })
-              .eq('id', applicationId);
-          debugPrint('[Kivora] Supabase membership request rejected: $applicationId');
-        } catch (e) {
-          debugPrint('Supabase rejectApplication error: $e');
-        }
-      }
+  // --- Attendance ---
 
-      app.status = 'rejected';
-      app.reviewedAt = DateTime.now();
-      app.reviewerNotes = reason;
-      if (_currentUserEmail.toLowerCase() == app.userEmail.toLowerCase()) {
-        _currentApplication = app;
-        _membershipStatus = 'rejected';
-      }
-      notifyListeners();
-    }
-  }
-
-  // --- Attendance Record Logging ---
-
+  /// Adds a sign-in to local state (DEMO mode).
   void recordSignIn({
     required String memberId,
     required String memberName,
@@ -2359,29 +2304,288 @@ class KivoraService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Checks the current user in or out. In LIVE mode the server decides the
+  /// result (timestamp, geofence distance, status); the device only supplies
+  /// its readings. Throws [StateError] with a readable message on failure.
+  Future<AttendanceResult> recordAttendance({
+    required String action,
+    double? latitude,
+    double? longitude,
+    double? accuracyMeters,
+    bool? biometricVerified,
+    String? wifiSsid,
+    String? wifiBssid,
+    Map<String, dynamic> clientMetadata = const {},
+  }) async {
+    if (AuthService().isLiveMode) {
+      if (!AuthService().checkSupabaseReady()) {
+        throw StateError('The app is not connected to the Kivora database.');
+      }
+      try {
+        final dynamic res = await Supabase.instance.client.rpc('record_attendance', params: {
+          'p_action': action,
+          'p_branch_id': _currentBranchId,
+          'p_latitude': latitude,
+          'p_longitude': longitude,
+          'p_accuracy_meters': accuracyMeters,
+          'p_biometric_verified': biometricVerified,
+          'p_wifi_ssid': wifiSsid,
+          'p_wifi_bssid': wifiBssid,
+          'p_client_metadata': clientMetadata,
+        });
+        final result = AttendanceResult.fromJson(Map<String, dynamic>.from(res as Map));
+        if (result.success && !result.alreadyRecorded && action == 'check_in') {
+          _attendanceRecords.removeWhere((r) => r.id == result.recordId);
+          _attendanceRecords.insert(
+            0,
+            AttendanceRecordModel(
+              id: result.recordId ?? 'att-${DateTime.now().millisecondsSinceEpoch}',
+              memberId: _currentUserId,
+              memberName: _currentUserName,
+              memberEmail: _currentUserEmail,
+              branchId: _currentBranchId ?? '',
+              signInTime: result.checkInTime ?? DateTime.now(),
+              verificationMethod: result.factorSummary,
+              status: result.status ?? 'present',
+              verificationStatus: result.overall,
+            ),
+          );
+          notifyListeners();
+        }
+        return result;
+      } on PostgrestException catch (e) {
+        throw StateError(_friendlyDbError(e, 'Could not record attendance.'));
+      }
+    }
+
+    // DEMO mode
+    if (action == 'check_in') {
+      recordSignIn(
+        memberId: AuthService().currentUserId ?? _currentUserId,
+        memberName: _currentUserName.isNotEmpty ? _currentUserName : _currentUserEmail.split('@').first,
+        memberEmail: _currentUserEmail,
+        branchId: _currentBranchId ?? '',
+        verificationMethod: 'Demo verification',
+      );
+    }
+    return AttendanceResult(
+      success: true,
+      action: action,
+      overall: 'passed',
+      status: 'present',
+      gps: latitude != null ? 'passed' : 'unavailable',
+      biometric: biometricVerified == true ? 'passed' : 'unavailable',
+      wifi: wifiSsid != null || wifiBssid != null ? 'passed' : 'unavailable',
+      checkInTime: DateTime.now(),
+      checkOutTime: action == 'check_out' ? DateTime.now() : null,
+      branchName: currentBranch?.name,
+    );
+  }
+
+  /// Loads attendance for a branch (manager) or for the signed-in user.
+  Future<List<AttendanceRecordModel>> fetchAttendance(
+      {String? branchId, bool mineOnly = false, int limit = 200}) async {
+    if (!(AuthService().isLiveMode && AuthService().checkSupabaseReady())) {
+      return _attendanceRecords
+          .where((r) =>
+              (branchId == null || r.branchId == branchId) &&
+              (!mineOnly || r.memberId == (AuthService().currentUserId ?? _currentUserId)))
+          .toList();
+    }
+    final client = Supabase.instance.client;
+    final myId = client.auth.currentUser?.id ?? '';
+    var query = client
+        .from('attendance_records')
+        .select('id, user_id, branch_id, check_in_time, check_out_time, duration_seconds, status, '
+            'overall_verification_status, profiles(full_name, email), schedule_sessions(title)');
+    if (branchId != null) query = query.eq('branch_id', branchId);
+    if (mineOnly) query = query.eq('user_id', myId);
+    final rows = await query.order('check_in_time', ascending: false).limit(limit);
+
+    final records = <AttendanceRecordModel>[];
+    for (final row in rows) {
+      final profile = row['profiles'] as Map<String, dynamic>?;
+      final session = row['schedule_sessions'] as Map<String, dynamic>?;
+      final checkIn = DateTime.tryParse(row['check_in_time']?.toString() ?? '');
+      if (checkIn == null) continue;
+      records.add(AttendanceRecordModel(
+        id: row['id'] as String,
+        memberId: row['user_id'] as String,
+        memberName: profile?['full_name'] as String? ?? 'Member',
+        memberEmail: profile?['email'] as String? ?? '',
+        branchId: row['branch_id'] as String,
+        signInTime: checkIn.toLocal(),
+        signOutTime: DateTime.tryParse(row['check_out_time']?.toString() ?? '')?.toLocal(),
+        verificationMethod: session?['title'] as String? ?? 'Attendance',
+        status: row['status'] as String? ?? 'present',
+        verificationStatus: row['overall_verification_status'] as String? ?? 'passed',
+      ));
+    }
+    _attendanceRecords.removeWhere((r) =>
+        records.any((n) => n.id == r.id) ||
+        (branchId != null && r.branchId == branchId) ||
+        (mineOnly && r.memberId == myId));
+    _attendanceRecords.insertAll(0, records);
+    _attendanceRecords.sort((a, b) => b.signInTime.compareTo(a.signInTime));
+    notifyListeners();
+    return records;
+  }
+
+  /// Sets the branch geofence used to verify check-ins (managers only).
+  Future<void> updateBranchLocation({
+    required String branchId,
+    required double latitude,
+    required double longitude,
+    required int radiusMeters,
+  }) async {
+    if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
+      try {
+        final rows = await Supabase.instance.client
+            .from('branches')
+            .update({'latitude': latitude, 'longitude': longitude, 'geofence_radius_meters': radiusMeters})
+            .eq('id', branchId)
+            .select('id');
+        if (rows.isEmpty) {
+          throw StateError('Only a manager of this branch can change its location.');
+        }
+      } on PostgrestException catch (e) {
+        throw StateError(_friendlyDbError(e, 'Could not save the branch location.'));
+      }
+    }
+    final branch = getBranchById(branchId);
+    if (branch != null) {
+      _updateOrAddBranch(branch.copyWith(latitude: latitude, longitude: longitude, geofenceRadiusMeters: radiusMeters));
+    }
+    notifyListeners();
+  }
+
   MemberProfileModel? getMemberById(String memberId) {
     return _members[memberId];
   }
 
-  /// Secure photo upload to Supabase Storage 'id-documents' bucket
+  /// Uploads an ID photo to the private 'id-documents' bucket under the user's
+  /// own folder and returns its storage path (not a URL: signed URLs expire).
+  /// Throws [StateError] if the upload fails in LIVE mode.
   Future<String?> uploadPhotoToSupabase(Uint8List bytes, String filename) async {
-    if (AuthService().isLiveBackendConfigured) {
+    if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) throw StateError('Please sign in again to upload your photo.');
+      final ext = filename.contains('.') ? filename.split('.').last.toLowerCase() : 'jpg';
+      final contentType = switch (ext) { 'png' => 'image/png', 'webp' => 'image/webp', _ => 'image/jpeg' };
+      final path = '$userId/$filename';
       try {
-        final user = Supabase.instance.client.auth.currentUser;
-        final userId = user?.id ?? currentUserId;
-        final path = '$userId/$filename';
         await Supabase.instance.client.storage.from('id-documents').uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(upsert: true),
-        );
-        final signedUrl = await Supabase.instance.client.storage.from('id-documents').createSignedUrl(path, 3600);
-        return signedUrl;
-      } catch (e) {
-        debugPrint('Failed to upload photo to Supabase storage: $e');
-        return null;
+              path,
+              bytes,
+              fileOptions: FileOptions(upsert: true, contentType: contentType),
+            );
+        return path;
+      } on StorageException catch (e) {
+        debugPrint('Photo upload failed: ${e.statusCode} ${e.message}');
+        throw StateError(e.message.toLowerCase().contains('size')
+            ? 'The photo is too large. Please choose one under 5 MB.'
+            : 'Could not upload your photo. Please try again.');
       }
     }
     return 'demo_photo.jpg';
+  }
+
+  /// Turns a stored photo reference into a viewable URL (signed for 1 hour).
+  Future<String?> resolvePhotoUrl(String? ref) async {
+    if (ref == null || ref.isEmpty) return null;
+    if (ref.startsWith('http')) return ref;
+    if (!(AuthService().isLiveMode && AuthService().checkSupabaseReady())) return null;
+    try {
+      return await Supabase.instance.client.storage.from('id-documents').createSignedUrl(ref, 3600);
+    } catch (e) {
+      debugPrint('[Kivora] Could not sign photo URL: $e');
+      return null;
+    }
+  }
+
+  /// Converts database errors into messages that are safe to show users.
+  /// Messages raised by our own SQL functions are already user-facing.
+  static String _friendlyDbError(PostgrestException e, String fallback) {
+    switch (e.code) {
+      case '42501':
+      case 'P0002':
+      case '22023':
+      case '23505':
+        return e.message;
+      case 'PGRST202':
+        return 'The database needs to be updated (migration 00015). Please contact the administrator.';
+      default:
+        return fallback;
+    }
+  }
+}
+
+/// Server-decided outcome of a check-in or check-out (see record_attendance RPC).
+class AttendanceResult {
+  final bool success;
+  final bool alreadyRecorded;
+  final String action;
+  final String overall;
+  final String? status;
+  final String gps;
+  final String biometric;
+  final String wifi;
+  final double? distanceMeters;
+  final int? radiusMeters;
+  final String? recordId;
+  final DateTime? checkInTime;
+  final DateTime? checkOutTime;
+  final int? durationSeconds;
+  final String? sessionTitle;
+  final String? branchName;
+  final String? message;
+
+  const AttendanceResult({
+    required this.success,
+    required this.action,
+    required this.overall,
+    this.alreadyRecorded = false,
+    this.status,
+    this.gps = 'unavailable',
+    this.biometric = 'unavailable',
+    this.wifi = 'unavailable',
+    this.distanceMeters,
+    this.radiusMeters,
+    this.recordId,
+    this.checkInTime,
+    this.checkOutTime,
+    this.durationSeconds,
+    this.sessionTitle,
+    this.branchName,
+    this.message,
+  });
+
+  factory AttendanceResult.fromJson(Map<String, dynamic> json) => AttendanceResult(
+        success: json['success'] as bool? ?? false,
+        alreadyRecorded: json['already_recorded'] as bool? ?? false,
+        action: json['action'] as String? ?? 'check_in',
+        overall: json['overall'] as String? ?? 'needs_review',
+        status: json['status'] as String?,
+        gps: json['gps'] as String? ?? 'unavailable',
+        biometric: json['biometric'] as String? ?? 'unavailable',
+        wifi: json['wifi'] as String? ?? 'unavailable',
+        distanceMeters: (json['distance_m'] as num?)?.toDouble(),
+        radiusMeters: (json['radius_m'] as num?)?.toInt(),
+        recordId: json['record_id'] as String?,
+        checkInTime: DateTime.tryParse(json['check_in_time']?.toString() ?? '')?.toLocal(),
+        checkOutTime: DateTime.tryParse(json['check_out_time']?.toString() ?? '')?.toLocal(),
+        durationSeconds: (json['duration_seconds'] as num?)?.toInt(),
+        sessionTitle: json['session_title'] as String?,
+        branchName: json['branch_name'] as String?,
+        message: json['message'] as String?,
+      );
+
+  String get factorSummary {
+    final parts = <String>[
+      if (biometric == 'passed') 'Fingerprint',
+      if (gps == 'passed') 'GPS',
+      if (wifi == 'passed') 'Wi-Fi',
+    ];
+    return parts.isEmpty ? 'Pending review' : parts.join(' + ');
   }
 }

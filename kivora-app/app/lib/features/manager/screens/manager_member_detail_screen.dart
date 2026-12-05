@@ -1,294 +1,377 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/services/directory_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/permission_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Admin view of one member: Activities, Attendance, Member ID and Documents.
+/// Admins can remove a member from the branch (their records are kept).
 class ManagerMemberDetailScreen extends StatefulWidget {
+  /// The member's user id.
   final String memberId;
-  const ManagerMemberDetailScreen({super.key, this.memberId = 'usr-001'});
+  const ManagerMemberDetailScreen({super.key, required this.memberId});
 
   @override
   State<ManagerMemberDetailScreen> createState() => _ManagerMemberDetailScreenState();
 }
 
 class _ManagerMemberDetailScreenState extends State<ManagerMemberDetailScreen> {
-  int _selectedTabIndex = 0; // 0: Identification Profile, 1: Activity & Attendance
+  final _data = BranchDataService();
+  BranchMemberItem? _member;
+  DirectoryMember? _directory;
+  String? _error;
+  bool _loaded = false;
+  bool _busy = false;
+
+  /// Each tab's data is fetched once per load, not on every rebuild.
+  final Map<String, Future<Object?>> _memo = {};
+  Future<T> _once<T>(String key, Future<T> Function() fetch) => (_memo[key] ??= fetch()).then((v) => v as T);
+
+  String? get _branchId => KivoraService().currentBranchId;
+  bool get _isSelf => widget.memberId == (AuthService().currentUserId ?? KivoraService().currentUserId);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    _memo.clear();
+    final b = _branchId;
+    if (b == null) return setState(() => _loaded = true);
+    try {
+      final roster = await _data.fetchBranchRoster(b);
+      final member = roster.where((m) => m.person.id == widget.memberId).firstOrNull;
+      DirectoryMember? dir;
+      if (member != null && member.person.email.isNotEmpty) {
+        try {
+          // The server includes the member ID only for people allowed to see it.
+          final hits = await DirectoryService().search(b, query: member.person.email);
+          dir = hits.where((d) => d.userId == widget.memberId).firstOrNull;
+        } catch (_) {/* directory unavailable before migration 00017 */}
+      }
+      if (!mounted) return;
+      setState(() {
+        _member = member;
+        _directory = dir;
+        _error = null;
+        _loaded = true;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = kErrorText(e);
+          _loaded = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _remove() async {
+    final m = _member!;
+    final reason = await askKivoraReason(context,
+        title: 'Remove ${m.person.name}?',
+        message: '${m.person.name} will lose access to this branch, its chat and announcements. '
+            'Their attendance history is kept. You can add them again later with an invite.',
+        confirmLabel: 'Remove',
+        required: false);
+    if (reason == null) return;
+    setState(() => _busy = true);
+    try {
+      await DirectoryService().removeMember(_branchId!, m.person.id, reason: reason.isEmpty ? null : reason);
+      if (!mounted) return;
+      showKivoraSnack(context, '${m.person.name} was removed from the branch.');
+      context.canPop() ? context.pop() : context.go('/manager/members');
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reactivate() async {
+    final m = _member!;
+    final ok = await confirmKivora(context,
+        title: 'Add back to the branch?',
+        message: '${m.person.name} will be able to check in and use the branch again.',
+        confirmLabel: 'Add back');
+    if (!ok) return;
+    setState(() => _busy = true);
+    try {
+      await _data.setMemberActive(branchId: _branchId!, assignmentId: m.assignmentId, active: true);
+      if (mounted) showKivoraSnack(context, '${m.person.name} is active again.');
+      await _load();
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final member = KivoraService().getMemberById(widget.memberId) ??
-        MemberProfileModel(
-          memberId: widget.memberId,
-          name: 'Member (${widget.memberId.length > 8 ? widget.memberId.substring(0, 8) : widget.memberId})',
-          email: '',
-          phone: '',
-          branchId: KivoraService().currentBranchId ?? '',
-          branchName: KivoraService().currentBranch?.name ?? 'Branch',
-          role: 'Member',
-          status: 'Active',
-          photoAttached: false,
-          submittedFields: {},
-          joinedAt: DateTime.now(),
-        );
-
-    // Fetch this member's actual sign-ins
-    final memberSignIns = KivoraService()
-        .attendanceRecords
-        .where((r) => r.memberId == widget.memberId || r.memberName.toLowerCase() == member.name.toLowerCase())
-        .toList();
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Member Profile',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Header card
-            Container(
-              width: double.infinity,
-              color: Colors.white,
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 38,
-                    backgroundColor: const Color(0xFFE0F2F1),
-                    child: Text(
-                      member.name.split(' ').map((n) => n.isNotEmpty ? n[0] : '').join(''),
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Member Profile',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/members')),
+      body: !_loaded
+          ? const KivoraLoadingView()
+          : _error != null
+              ? KivoraErrorView(message: _error!, onRetry: _load)
+              : _member == null
+                  ? const KivoraEmptyView(
+                      icon: Icons.person_off_outlined,
+                      title: 'Member not found',
+                      message: 'This person is not assigned to your current branch.',
+                    )
+                  : _content(_member!),
+    );
+  }
+
+  Widget _content(BranchMemberItem m) {
+    final branchId = _branchId!;
+    final canRemove = PermissionService().has(Perm.removeMembers) && !_isSelf && m.role != 'manager';
+    return DefaultTabController(
+      length: 4,
+      child: Column(children: [
+        Container(
+          color: KivoraColors.surface,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Column(children: [
+            Row(children: [
+              KivoraAvatar(name: m.person.name, imageUrl: _directory?.avatarUrl, radius: 30),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.person.name,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
                   Text(
-                    member.name,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                  ),
+                      '${m.role == 'manager' ? 'Manager' : 'Member'} • ${KivoraService().currentBranch?.name ?? 'Branch'}'
+                      '${(_directory?.className ?? '').isNotEmpty ? ' • ${_directory!.className}' : ''}',
+                      style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
                   const SizedBox(height: 4),
-                  Text(
-                    '${member.role} • ${member.branchName}',
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: member.status == 'Active' ? const Color(0xFFECFDF5) : const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Membership: ${member.status}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: member.status == 'Active' ? const Color(0xFF059669) : const Color(0xFFD97706),
-                      ),
-                    ),
-                  ),
-                ],
+                  KivoraStatusPill(
+                      status: m.isActive ? 'active' : 'inactive', label: m.isActive ? 'Active' : 'Removed'),
+                ]),
               ),
-            ),
-
-            // Tabs
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Row(
-                children: [
-                  _buildTab('Submitted Identification', 0),
-                  const SizedBox(width: 8),
-                  _buildTab('Actual Sign-Ins (${memberSignIns.length})', 1),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: Color(0xFFE2E8F0)),
-
-            if (_selectedTabIndex == 0) ...[
-              // Submitted Identification Details
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Identification Details',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Stored securely and configured by branch management.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                      ),
-                      const Divider(height: 24, color: Color(0xFFE2E8F0)),
-
-                      _buildRow('Member ID', member.memberId),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Full Name', member.name),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Email Address', member.email),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Phone Number', member.phone),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Photo Verified', member.photoAttached ? 'Yes (Attached & Verified)' : 'Not Provided'),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Branch Workspace', member.branchName),
-                      const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                      _buildRow('Join Date', '${member.joinedAt.day}/${member.joinedAt.month}/${member.joinedAt.year}'),
-
-                      // Render custom submitted fields
-                      ...member.submittedFields.entries.where((e) =>
-                          e.key != 'full_name' &&
-                          e.key != 'email' &&
-                          e.key != 'phone' &&
-                          e.key != 'Full Name' &&
-                          e.key != 'Email Address' &&
-                          e.key != 'Full Legal Name' &&
-                          e.key != 'Institutional Email' &&
-                          e.key != 'Phone Number').map((entry) {
-                        return Column(
-                          children: [
-                            const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                            _buildRow(
-                              _formatFieldLabel(entry.key),
-                              entry.value?.toString() ?? '—',
-                            ),
-                          ],
-                        );
-                      }),
-                    ],
-                  ),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => context.push('/messages/${m.person.id}?name=${Uri.encodeComponent(m.person.name)}'),
+                  icon: const Icon(Icons.mail_outline, size: 18),
+                  label: Text(tr('Message')),
                 ),
               ),
-            ] else ...[
-              // Actual Sign-Ins for this Member
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: memberSignIns.isEmpty
-                    ? const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(32.0),
-                          child: Text('No attendance records logged for this member yet.'),
-                        ),
-                      )
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: memberSignIns.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, idx) {
-                          final rec = memberSignIns[idx];
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${rec.signInTime.day}/${rec.signInTime.month}/${rec.signInTime.year}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      rec.verificationMethod,
-                                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF0FDFA),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    '${rec.signInTime.hour.toString().padLeft(2, '0')}:${rec.signInTime.minute.toString().padLeft(2, '0')}',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _formatFieldLabel(String key) {
-    if (key.contains('_')) {
-      return key.split('_').map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '').join(' ');
-    }
-    return key;
-  }
-
-  Widget _buildTab(String title, int index) {
-    final isSelected = _selectedTabIndex == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedTabIndex = index),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isSelected ? Colors.white : const Color(0xFF64748B),
+              if (canRemove && m.isActive) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('member-remove'),
+                    style: OutlinedButton.styleFrom(foregroundColor: KivoraColors.error),
+                    onPressed: _busy ? null : _remove,
+                    icon: const Icon(Icons.person_remove_outlined, size: 18),
+                    label: Text(tr('Remove')),
+                  ),
+                ),
+              ],
+              if (!m.isActive && !_isSelf) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: KivoraColors.success),
+                    onPressed: _busy ? null : _reactivate,
+                    icon: const Icon(Icons.person_add_alt, size: 18),
+                    label: Text(tr('Add back')),
+                  ),
+                ),
+              ],
+            ]),
+            TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelColor: KivoraColors.primary,
+              indicatorColor: KivoraColors.primary,
+              unselectedLabelColor: KivoraColors.textSecondary,
+              tabs: const [
+                Tab(text: 'Activities'),
+                Tab(text: 'Attendance'),
+                Tab(text: 'Member ID'),
+                Tab(text: 'Documents')
+              ],
             ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRow(String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 140,
-          child: Text(label, style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+          ]),
         ),
         Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-          ),
+          child: TabBarView(children: [
+            _activities(branchId, m),
+            _attendance(branchId, m),
+            _memberId(m),
+            _documents(branchId, m),
+          ]),
         ),
-      ],
+      ]),
     );
   }
+
+  /// Recent things the member did: check-ins/outs and correction requests.
+  Widget _activities(String branchId, BranchMemberItem m) => FutureBuilder<List<(DateTime, IconData, String)>>(
+        future: _once('activities', () async {
+          final events = <(DateTime, IconData, String)>[];
+          final records = (await KivoraService().fetchAttendance(branchId: branchId, limit: 500))
+              .where((r) => r.memberId == m.person.id);
+          for (final r in records) {
+            events.add((r.signInTime, Icons.login, 'Checked in · ${r.verificationMethod}'));
+            if (r.signOutTime != null) events.add((r.signOutTime!, Icons.logout, 'Checked out'));
+          }
+          try {
+            final corrections = (await _data.fetchBranchCorrections(branchId)).where((c) => c.member.id == m.person.id);
+            for (final c in corrections) {
+              events.add((c.createdAt, Icons.edit_calendar_outlined, 'Asked for a correction · ${c.status}'));
+            }
+          } catch (_) {}
+          events.add((m.joinedAt, Icons.how_to_reg_outlined, 'Joined the branch'));
+          events.sort((a, b) => b.$1.compareTo(a.$1));
+          return events.take(100).toList();
+        }),
+        builder: (context, snap) {
+          if (snap.hasError) return KivoraErrorView(message: kErrorText(snap.error!));
+          if (!snap.hasData) return const KivoraLoadingView();
+          final events = snap.data!;
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: events.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, i) => ListTile(
+              leading: Icon(events[i].$2, color: KivoraColors.primary),
+              title: Text(events[i].$3),
+              subtitle: Text(kFormatDateTime(events[i].$1.toLocal())),
+            ),
+          );
+        },
+      );
+
+  Widget _attendance(String branchId, BranchMemberItem m) => KivoraAsyncList<AttendanceRecordModel>(
+        load: () async => (await KivoraService().fetchAttendance(branchId: branchId, limit: 500))
+            .where((r) => r.memberId == m.person.id)
+            .toList(),
+        empty: const KivoraEmptyView(icon: Icons.event_busy_outlined, title: 'No attendance records yet.'),
+        builder: (context, items, _) => ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, i) {
+            final r = items[i];
+            return InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => context.push('/member/attendance/records/${r.id}'),
+              child: KivoraCard(
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(kFormatDate(r.signInTime.toLocal()), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                          '${r.verificationMethod} · In ${kFormatTime(r.signInTime.toLocal())}'
+                          '${r.signOutTime != null ? ' · Out ${kFormatTime(r.signOutTime!.toLocal())}' : ''}',
+                          style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                    ]),
+                  ),
+                  KivoraStatusPill(status: r.status),
+                ]),
+              ),
+            );
+          },
+        ),
+      );
+
+  Widget _memberId(BranchMemberItem m) {
+    final allowed = PermissionService().has(Perm.viewMemberIds);
+    final id = _directory?.memberId;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      KivoraCard(
+        child: Column(children: [
+          Icon(Icons.badge_outlined, size: 40, color: KivoraColors.primary),
+          const SizedBox(height: 10),
+          if (!allowed)
+            Text(tr('Your role cannot view member IDs.'), style: TextStyle(color: KivoraColors.textSecondary))
+          else if (id == null)
+            Text(
+                tr('No member ID is available yet. It is assigned automatically once the latest database update is applied.'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: KivoraColors.textSecondary))
+          else ...[
+            SelectableText(id,
+                style: TextStyle(
+                    fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4, color: KivoraColors.textPrimary)),
+            const SizedBox(height: 6),
+            Text(tr('Members can sign in with this ID. It is shown on their digital ID card.'),
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+          ],
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _documents(String branchId, BranchMemberItem m) => FutureBuilder(
+        future: _once('documents', () => _data.fetchMemberSubmission(branchId, m.person.id)),
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const KivoraLoadingView();
+          if (snap.hasError) return KivoraErrorView(message: kErrorText(snap.error!));
+          final sub = snap.data;
+          return ListView(padding: const EdgeInsets.all(20), children: [
+            KivoraCard(
+              child: Column(children: [
+                KivoraInfoRow(
+                    icon: Icons.email_outlined, label: 'Email', value: m.person.email.isEmpty ? '—' : m.person.email),
+                KivoraInfoRow(icon: Icons.phone_outlined, label: 'Phone', value: m.phone ?? '—'),
+                KivoraInfoRow(icon: Icons.tag, label: 'ID number', value: m.identifierCode ?? '—'),
+                KivoraInfoRow(icon: Icons.event_outlined, label: 'Joined', value: kFormatDate(m.joinedAt)),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            Text(tr('Identification details'),
+                style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            const SizedBox(height: 8),
+            if (sub == null)
+              KivoraCard(
+                child: Text(tr('No membership form on record (for example, the branch creator).'),
+                    style: TextStyle(color: KivoraColors.textSecondary)),
+              )
+            else
+              KivoraCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (sub.photoUrl != null)
+                    Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(sub.photoUrl!,
+                            height: 140,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 48)),
+                      ),
+                    ),
+                  for (final e in sub.fields.entries)
+                    if (e.value != null &&
+                        '${e.value}'.isNotEmpty &&
+                        !{m.person.email, m.phone, m.identifierCode}.contains('${e.value}'))
+                      KivoraInfoRow(icon: Icons.notes_outlined, label: e.key, value: '${e.value}'),
+                  KivoraInfoRow(icon: Icons.schedule, label: 'Submitted', value: kFormatDate(sub.submittedAt)),
+                ]),
+              ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/manager/members/${m.person.id}/documents'),
+              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              label: Text(tr('Open documents')),
+            ),
+          ]);
+        },
+      );
 }

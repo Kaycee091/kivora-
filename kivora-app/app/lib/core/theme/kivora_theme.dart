@@ -1,50 +1,116 @@
 import 'package:flutter/material.dart';
 
+/// Kivora colour tokens. Values follow the active theme (light or dark) and the
+/// branch's brand colour, set through [configure] by the app shell, which
+/// rebuilds the widget tree whenever either changes.
 class KivoraColors {
-  // Brand Teal Palette
-  static const Color primary = Color(0xFF0D9488); // Teal 600
-  static const Color primaryDark = Color(0xFF0F766E); // Teal 700
-  static const Color primaryLight = Color(0xFFCCFBF1); // Teal 100
-  static const Color primarySubtle = Color(0xFFF0FDFA); // Teal 50
+  KivoraColors._();
 
-  // Background & Surfaces
-  static const Color background = Color(0xFFF8FAFC); // Slate 50
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF1F5F9); // Slate 100
-  static const Color border = Color(0xFFE2E8F0); // Slate 200
+  static bool _dark = false;
+  static Color? _brandPrimary;
 
-  // Text Hierarchy
-  static const Color textPrimary = Color(0xFF0F172A); // Slate 900
-  static const Color textSecondary = Color(0xFF475569); // Slate 600
-  static const Color textMuted = Color(0xFF94A3B8); // Slate 400
+  /// Kivora's own teal, used when a branch has no brand colour.
+  static const Color kivoraTeal = Color(0xFF0D9488);
 
-  // Semantic Feedback
-  static const Color success = Color(0xFF10B981); // Emerald 500
-  static const Color successSurface = Color(0xFFECFDF5); // Emerald 50
-  static const Color warning = Color(0xFFF59E0B); // Amber 500
-  static const Color warningSurface = Color(0xFFFFFBEB); // Amber 50
-  static const Color error = Color(0xFFEF4444); // Red 500
-  static const Color errorSurface = Color(0xFFFEF2F2); // Red 50
-  static const Color info = Color(0xFF0284C7); // Sky 600
-  static const Color infoSurface = Color(0xFFF0F9FF); // Sky 50
+  static bool get isDark => _dark;
+
+  /// Applies the theme brightness and an optional branch brand colour.
+  /// The brand colour is adjusted, if needed, so white text on it and the
+  /// colour itself on the page background both stay readable.
+  static void configure({required bool dark, Color? brandPrimary}) {
+    _dark = dark;
+    _brandPrimary = brandPrimary == null ? null : readableBrand(brandPrimary, dark: dark);
+  }
+
+  // Brand
+  static Color get primary => _brandPrimary ?? kivoraTeal;
+  static Color get primaryDark =>
+      _brandPrimary != null ? Color.lerp(_brandPrimary, Colors.black, 0.2)! : const Color(0xFF0F766E);
+  static Color get primaryLight => _dark
+      ? Color.alphaBlend(primary.withValues(alpha: 0.35), const Color(0xFF0B1220))
+      : Color.alphaBlend(primary.withValues(alpha: 0.22), Colors.white);
+  static Color get primarySubtle => _dark
+      ? Color.alphaBlend(primary.withValues(alpha: 0.18), const Color(0xFF0B1220))
+      : Color.alphaBlend(primary.withValues(alpha: 0.07), Colors.white);
+
+  // Background & surfaces
+  static Color get background => _dark ? const Color(0xFF0B1220) : const Color(0xFFF8FAFC);
+  static Color get surface => _dark ? const Color(0xFF131C2E) : const Color(0xFFFFFFFF);
+  static Color get surfaceMuted => _dark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+  static Color get border => _dark ? const Color(0xFF2A3A52) : const Color(0xFFE2E8F0);
+  static Color get borderStrong => _dark ? const Color(0xFF475569) : const Color(0xFFCBD5E1);
+
+  // Text
+  static Color get textPrimary => _dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+  static Color get textSecondary => _dark ? const Color(0xFFCBD5E1) : const Color(0xFF475569);
+  static Color get textMuted => _dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+  // Feedback
+  static Color get success => _dark ? const Color(0xFF34D399) : const Color(0xFF10B981);
+  static Color get successSurface => _dark ? const Color(0xFF0B2E24) : const Color(0xFFECFDF5);
+  static Color get warning => _dark ? const Color(0xFFFBBF24) : const Color(0xFFF59E0B);
+  static Color get warningSurface => _dark ? const Color(0xFF332508) : const Color(0xFFFFFBEB);
+  static Color get error => _dark ? const Color(0xFFF87171) : const Color(0xFFEF4444);
+  static Color get errorSurface => _dark ? const Color(0xFF3B1515) : const Color(0xFFFEF2F2);
+  static Color get info => _dark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+  static Color get infoSurface => _dark ? const Color(0xFF0C2A3D) : const Color(0xFFF0F9FF);
+
+  /// WCAG contrast ratio between two colours (1–21).
+  static double contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /// Darkens [c] until white text on it reaches 3:1 (large/bold text and
+  /// buttons), then, in dark mode, makes sure it still stands out on the page.
+  static Color readableBrand(Color c, {required bool dark}) {
+    var out = c.withValues(alpha: 1);
+    for (var i = 0; i < 20 && contrast(out, Colors.white) < 3.0; i++) {
+      out = Color.lerp(out, Colors.black, 0.08)!;
+    }
+    if (dark) {
+      const page = Color(0xFF0B1220);
+      for (var i = 0; i < 20 && contrast(out, page) < 2.4 && contrast(out, Colors.white) > 3.2; i++) {
+        out = Color.lerp(out, Colors.white, 0.06)!;
+      }
+    }
+    return out;
+  }
 }
 
 class KivoraTheme {
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => build(dark: false);
+  static ThemeData get darkTheme => build(dark: true);
+
+  /// Builds the Material theme from the current [KivoraColors] values.
+  static ThemeData build({required bool dark}) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: KivoraColors.primary,
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ).copyWith(
+      primary: KivoraColors.primary,
+      onPrimary: Colors.white,
+      surface: KivoraColors.surface,
+      onSurface: KivoraColors.textPrimary,
+      onSurfaceVariant: KivoraColors.textSecondary,
+      surfaceContainerHighest: KivoraColors.surfaceMuted,
+      outline: KivoraColors.border,
+      error: KivoraColors.error,
+    );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: KivoraColors.primary,
-        primary: KivoraColors.primary,
-        onPrimary: Colors.white,
-        surface: KivoraColors.surface,
-        background: KivoraColors.background,
-        error: KivoraColors.error,
-      ),
+      brightness: dark ? Brightness.dark : Brightness.light,
+      colorScheme: scheme,
       scaffoldBackgroundColor: KivoraColors.background,
-      appBarTheme: const AppBarTheme(
+      canvasColor: KivoraColors.surface,
+      dividerColor: KivoraColors.border,
+      appBarTheme: AppBarTheme(
         backgroundColor: KivoraColors.background,
         foregroundColor: KivoraColors.textPrimary,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         titleTextStyle: TextStyle(
@@ -58,13 +124,8 @@ class KivoraTheme {
           backgroundColor: KivoraColors.primary,
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26), // Pill style from design
-          ),
-          textStyle: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           elevation: 0,
         ),
       ),
@@ -74,28 +135,34 @@ class KivoraTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: KivoraColors.border),
+          borderSide: BorderSide(color: KivoraColors.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: KivoraColors.border),
+          borderSide: BorderSide(color: KivoraColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: KivoraColors.primary, width: 2),
+          borderSide: BorderSide(color: KivoraColors.primary, width: 2),
         ),
-        hintStyle: const TextStyle(
-          color: KivoraColors.textMuted,
-          fontSize: 14,
-        ),
+        hintStyle: TextStyle(color: KivoraColors.textMuted, fontSize: 14),
+        labelStyle: TextStyle(color: KivoraColors.textSecondary),
       ),
       cardTheme: CardThemeData(
         color: KivoraColors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: KivoraColors.border),
+          side: BorderSide(color: KivoraColors.border),
         ),
+      ),
+      dialogTheme: DialogThemeData(backgroundColor: KivoraColors.surface),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: KivoraColors.surface),
+      listTileTheme: ListTileThemeData(iconColor: KivoraColors.textSecondary, textColor: KivoraColors.textPrimary),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: dark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+        contentTextStyle: const TextStyle(color: Colors.white),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

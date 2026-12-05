@@ -16,8 +16,6 @@ import {
   Layers,
   Network,
   Briefcase,
-  FileCheck,
-  ArrowRightLeft,
   Sliders,
   Coffee,
   BarChart3,
@@ -71,13 +69,6 @@ const navSections: NavSection[] = [
       { name: 'Classes & Groups', href: '/organization/groups', icon: Layers },
       { name: 'Departments', href: '/organization/departments', icon: Network },
       { name: 'Responsibilities', href: '/organization/responsibilities', icon: Briefcase },
-    ],
-  },
-  {
-    title: 'Approvals & Moves',
-    items: [
-      { name: 'Leave & Early Reviews', href: '/approvals/requests', icon: FileCheck },
-      { name: 'Branch Transfers', href: '/approvals/transfers', icon: ArrowRightLeft },
     ],
   },
   {

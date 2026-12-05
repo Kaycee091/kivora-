@@ -77,7 +77,8 @@ void main() {
           'student_id': 'TV-2026-0042',
         },
         photoAttached: true,
-        photoUrl: 'https://bbgecpfqfoqlmzzbfeyu.supabase.co/storage/v1/object/public/id-documents/d27832ee-9656-46dc-9677-08bb6df01261/id_1700000000.jpg',
+        photoUrl:
+            'https://bbgecpfqfoqlmzzbfeyu.supabase.co/storage/v1/object/public/id-documents/d27832ee-9656-46dc-9677-08bb6df01261/id_1700000000.jpg',
       );
 
       expect(app.id, isNotEmpty);
@@ -107,7 +108,10 @@ void main() {
 
       // Verify member is now in branch member list
       final members = kivora.members;
-      expect(members.any((m) => m.email == 'kenechukwuasogwa284@gmail.com' && m.branchId == '73cf9e88-8dca-47d7-84b7-89a62107bb43'), isTrue);
+      expect(
+          members.any((m) =>
+              m.email == 'kenechukwuasogwa284@gmail.com' && m.branchId == '73cf9e88-8dca-47d7-84b7-89a62107bb43'),
+          isTrue);
     });
 
     test('5. Manager Rejection: Sets status to rejected without granting active assignment', () {

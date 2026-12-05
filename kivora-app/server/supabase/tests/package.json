@@ -1,0 +1,11 @@
+{
+  "name": "kivora-rls-harness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node rls_harness.mjs ../migrations full"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17"
+  }
+}

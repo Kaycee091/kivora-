@@ -15,7 +15,7 @@ void main() {
   });
 
   group('Connected Screens Integration Tests', () {
-    testWidgets('1. ManagerLeaveManagementScreen renders tabs and cards correctly in demo mode', (tester) async {
+    testWidgets('1. ManagerCorrectionsScreen renders tabs and cards in the test store', (tester) async {
       KivoraService().setCurrentUser(
         email: 'manager@kivora.org',
         name: 'Branch Manager',
@@ -26,25 +26,19 @@ void main() {
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
 
-      appRouter.go('/manager/requests/leave');
+      appRouter.go('/manager/requests/corrections');
       await tester.pumpAndSettle();
 
-      expect(find.text('Leave Management'), findsOneWidget);
+      expect(find.text('Attendance Corrections'), findsOneWidget);
       expect(find.textContaining('Pending'), findsOneWidget);
-      expect(find.text('History'), findsOneWidget);
-
-      // Verify pending items rendered
-      expect(find.text('Amara Osei'), findsOneWidget);
+      expect(find.textContaining('History'), findsOneWidget);
+      expect(find.text('Kwame Asante'), findsOneWidget);
       expect(find.text('Approve'), findsWidgets);
       expect(find.text('Reject'), findsWidgets);
 
-      // Tap on History tab
-      await tester.tap(find.text('History'));
+      await tester.tap(find.textContaining('History'));
       await tester.pumpAndSettle();
-
-      // Verify history items rendered
-      expect(find.text('Kofi Mensah'), findsOneWidget);
-      expect(find.text('Ama Boateng'), findsOneWidget);
+      expect(find.text('No decisions yet'), findsOneWidget);
     });
 
     testWidgets('2. RequestsHistoryScreen renders filter tabs and request records', (tester) async {
@@ -64,17 +58,14 @@ void main() {
 
       expect(find.text('Request History'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
-      expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('Correction'), findsOneWidget);
-      expect(find.text('Other'), findsOneWidget);
-
-      // Verify leave item
-      expect(find.text('Annual Leave'), findsWidgets);
-
-      // Filter to Correction
-      await tester.tap(find.text('Correction'));
-      await tester.pumpAndSettle();
+      expect(find.text('Pending'), findsWidgets); // filter chip + status pill
+      expect(find.text('Decided'), findsOneWidget);
       expect(find.text('Attendance Correction'), findsWidgets);
+      expect(find.text('Annual Leave'), findsNothing);
+
+      await tester.tap(find.text('Decided'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing in this category'), findsOneWidget);
     });
 
     testWidgets('3. NotificationsScreen renders list and updates read status on tap', (tester) async {
@@ -110,6 +101,14 @@ void main() {
         branchId: 'branch-west',
       );
       KivoraService().setMembershipStatus('approved');
+      // The member's own check-in (the app no longer invents a sample session).
+      KivoraService().recordSignIn(
+        memberId: KivoraService().currentUserId,
+        memberName: 'Alex Johnson',
+        memberEmail: 'member.alex@example.com',
+        branchId: 'branch-west',
+        verificationMethod: 'GPS Geofence',
+      );
 
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
@@ -118,7 +117,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Attendance History'), findsOneWidget);
-      expect(find.text('Morning Session'), findsOneWidget);
+      expect(find.text('Session Check-In'), findsOneWidget);
+      expect(find.text('Morning Session'), findsNothing);
       expect(find.text('100%'), findsOneWidget);
       expect(find.text('Session Progress'), findsOneWidget);
     });
@@ -148,13 +148,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Check In'), findsOneWidget);
-      expect(find.text('Start Verification'), findsOneWidget);
+      expect(find.text('Check Out'), findsOneWidget);
 
-      await tester.tap(find.text('Start Verification'));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Check In'));
+      // Plugin calls (GPS, biometrics) resolve on real async time, not the fake clock.
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
 
       expect(KivoraService().attendanceRecords.length, initialCount + 1);

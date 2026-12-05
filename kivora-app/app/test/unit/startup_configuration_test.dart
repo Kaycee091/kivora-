@@ -47,7 +47,7 @@ void main() {
       expect(find.byIcon(Icons.cloud_off), findsNothing);
     });
 
-    testWidgets('Demo mode displays demo banner instead of unconfigured banner', (WidgetTester tester) async {
+    testWidgets('No demo banner is ever shown, even on the in-memory test store', (WidgetTester tester) async {
       AuthService().setAppMode(AppMode.demo);
       AuthService().setLiveBackendConfigured(false);
 
@@ -58,10 +58,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        find.text('DEMO MODE: Using isolated sample data. Changes are not saved to database.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('DEMO'), findsNothing);
+      expect(find.textContaining('sample data'), findsNothing);
       expect(
         find.text('LIVE MODE: Supabase backend credentials are not configured.'),
         findsNothing,

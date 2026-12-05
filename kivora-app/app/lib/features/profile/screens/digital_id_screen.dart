@@ -1,248 +1,230 @@
-import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
-import '../../../core/services/kivora_service.dart';
+import 'dart:ui' as ui;
 
-class DigitalIdScreen extends StatelessWidget {
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../../core/l10n/strings.dart';
+import '../../../core/services/branch_profile_service.dart';
+import '../../../core/services/id_card_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
+
+/// Digital ID (M22): the member's pass for their current branch, built from
+/// their own assignment and membership record, with a signed QR code that
+/// branch admins can scan to confirm it. Can be saved as a PNG.
+class DigitalIdScreen extends StatefulWidget {
   const DigitalIdScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Digital ID',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-        child: Column(
-          children: [
-            // Digital ID Card
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  // Card Header Banner
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00695C),
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(24),
-                        topRight: Radius.circular(24),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const [
-                        Row(
-                          children: [
-                            Icon(Icons.hub, color: Colors.white, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Kivora',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          'STUDENT PASS',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF80CBC4),
-                            letterSpacing: 1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+  State<DigitalIdScreen> createState() => _DigitalIdScreenState();
+}
 
-                  // Avatar & Details
-                  Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      children: [
-                        // Avatar photo
-                        Container(
-                          width: 90,
-                          height: 90,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFF0D9488), width: 3),
-                            color: const Color(0xFFE0F2F1),
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.person, size: 54, color: Color(0xFF0F766E)),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          KivoraService().currentUserName.isNotEmpty
-                              ? KivoraService().currentUserName
-                              : (KivoraService().currentUserEmail.isNotEmpty
-                                  ? KivoraService().currentUserEmail.split('@').first
-                                  : 'Member'),
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Builder(
-                          builder: (context) {
-                            final branch = KivoraService().currentBranch;
-                            final branchName = branch?.name ?? 'Techverve Branch';
-                            final email = KivoraService().currentUserEmail;
-                            return Text(
-                              'Branch: $branchName\n$email',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.3),
-                              textAlign: TextAlign.center,
-                            );
-                          },
-                        ),
+class _DigitalIdScreenState extends State<DigitalIdScreen> {
+  final _cardKey = GlobalKey();
+  BranchMemberItem? _me;
+  String? _photoUrl;
+  bool _loading = true;
+  bool _saving = false;
+  String? _qrToken;
+  String? _qrError;
+  final _profiles = ProfileService();
 
-                        const SizedBox(height: 20),
+  String get _uid => AuthService().currentUserId ?? KivoraService().currentUserId;
 
-                        // QR Code Graphic Simulator
-                        Container(
-                          width: 140,
-                          height: 140,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.qr_code_2,
-                              size: 116,
-                              color: const Color(0xFF0F766E),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        // Active badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            'Active',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF059669),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        // Bottom Metadata Pills
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            Builder(
-                              builder: (context) {
-                                final branchId = KivoraService().currentBranchId;
-                                final branch = branchId != null ? KivoraService().getBranchById(branchId) : null;
-                                return _buildPill(Icons.location_on, branch?.name ?? 'Branch');
-                              },
-                            ),
-                            _buildPill(Icons.school, 'CS 201 Class'),
-                            _buildPill(Icons.military_tech, 'Year 2 Level'),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // Download ID Button
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Digital ID Pass saved to device.')),
-                  );
-                },
-                icon: const Icon(Icons.download, color: Colors.white, size: 20),
-                label: const Text(
-                  'Download ID',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  Widget _buildPill(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: const Color(0xFF64748B)),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-          ),
-        ],
-      ),
+  Future<void> _load() async {
+    final branchId = KivoraService().currentBranchId;
+    try {
+      await _profiles.load();
+    } catch (_) {/* card falls back to session details */}
+    if (branchId != null) {
+      _loadQr(branchId);
+      try {
+        final roster = await BranchDataService().fetchBranchRoster(branchId);
+        _me = roster.where((m) => m.person.id == _uid).firstOrNull;
+        final sub = await BranchDataService().fetchMemberSubmission(branchId, _uid);
+        _photoUrl = sub?.photoUrl;
+      } catch (_) {
+        // The card still shows what the session knows.
+      }
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadQr(String branchId) async {
+    setState(() => _qrError = null);
+    try {
+      final token = await IdCardService.issueToken(branchId);
+      if (mounted) setState(() => _qrToken = token);
+    } catch (e) {
+      if (mounted) setState(() => _qrError = kErrorText(e));
+    }
+  }
+
+  Future<void> _download() async {
+    setState(() => _saving = true);
+    try {
+      final boundary = _cardKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw StateError('Could not render the card.');
+      final path = await FilePicker.saveFile(
+        dialogTitle: 'Save Digital ID',
+        fileName: 'kivora-digital-id.png',
+        type: FileType.image,
+        bytes: png.buffer.asUint8List(),
+      );
+      if (mounted && path != null) showKivoraSnack(context, 'Digital ID saved.');
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e, 'Could not save the Digital ID.'), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final svc = KivoraService();
+    final profile = _profiles.profile;
+    final photo = profile?.avatarUrl ?? _photoUrl;
+    final name = (profile?.fullName.isNotEmpty ?? false)
+        ? profile!.fullName
+        : svc.currentUserName.isNotEmpty
+            ? svc.currentUserName
+            : (svc.currentUserEmail.isNotEmpty ? svc.currentUserEmail.split('@').first : 'Member');
+    final branchName = BranchProfileService().current?.shownName ?? svc.currentBranch?.name ?? 'No branch';
+    final isManager = (_me?.role ?? svc.currentRole) == 'manager';
+    final active = _me?.isActive ?? svc.membershipStatus == 'approved';
+
+    return Scaffold(
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Digital ID',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/profile')),
+      body: _loading
+          ? const KivoraLoadingView()
+          : ListView(padding: const EdgeInsets.all(24), children: [
+              RepaintBoundary(
+                key: _cardKey,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: KivoraColors.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: KivoraColors.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      color: KivoraColors.primary,
+                      child: Row(children: [
+                        const Icon(Icons.hub, color: Colors.white, size: 20),
+                        const SizedBox(width: 8),
+                        Text(tr('Kivora'),
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                        const Spacer(),
+                        Text(isManager ? 'MANAGER PASS' : 'MEMBER PASS',
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                      ]),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(children: [
+                        CircleAvatar(
+                          radius: 48,
+                          backgroundColor: KivoraColors.primarySubtle,
+                          backgroundImage: photo != null && photo.startsWith('http') ? NetworkImage(photo) : null,
+                          child: photo == null || !photo.startsWith('http')
+                              ? Text(
+                                  PersonRef(id: '', name: name).initials,
+                                  style:
+                                      TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: KivoraColors.primary),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                        if (svc.currentUserEmail.isNotEmpty)
+                          Text(svc.currentUserEmail, style: TextStyle(color: KivoraColors.textSecondary)),
+                        const SizedBox(height: 10),
+                        KivoraStatusPill(status: active ? 'active' : 'inactive'),
+                        const SizedBox(height: 18),
+                        if (profile?.memberId != null)
+                          KivoraInfoRow(icon: Icons.tag, label: tr('Member ID'), value: profile!.memberId!),
+                        if (profile != null && profile.className.isNotEmpty)
+                          KivoraInfoRow(icon: Icons.class_outlined, label: tr('Class'), value: profile.className),
+                        if (_me?.identifierCode != null && _me!.identifierCode!.isNotEmpty)
+                          KivoraInfoRow(icon: Icons.badge_outlined, label: 'ID number', value: _me!.identifierCode!),
+                        KivoraInfoRow(icon: Icons.apartment_outlined, label: 'Branch', value: branchName),
+                        KivoraInfoRow(
+                            icon: Icons.person_outline, label: 'Role', value: isManager ? 'Manager' : 'Member'),
+                        if (_me != null)
+                          KivoraInfoRow(
+                              icon: Icons.event_outlined, label: 'Member since', value: kFormatDate(_me!.joinedAt)),
+                        const SizedBox(height: 16),
+                        if (_qrToken != null)
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                            child: QrImageView(
+                              data: _qrToken!,
+                              size: 168,
+                              backgroundColor: Colors.white,
+                              semanticsLabel: 'Digital ID QR code',
+                            ),
+                          )
+                        else if (_qrError != null)
+                          Column(children: [
+                            Text('QR code unavailable: $_qrError',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+                            TextButton(
+                              onPressed: () {
+                                final b = svc.currentBranchId;
+                                if (b != null) _loadQr(b);
+                              },
+                              child: Text(tr('Retry')),
+                            ),
+                          ])
+                        else if (svc.currentBranchId != null)
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        if (_qrToken != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                                tr('Branch admins can scan this code to confirm your membership. It renews daily.'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
+                          ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 28),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: _saving ? null : _download,
+                icon: const Icon(Icons.download),
+                label: Text(_saving ? 'Saving…' : 'Download ID'),
+              ),
+            ]),
     );
   }
 }

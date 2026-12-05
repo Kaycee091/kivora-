@@ -41,5 +41,6 @@ Full guide: [email-brevo-setup.md](./email-brevo-setup.md).
 | `EMAIL_FROM_ADDRESS` | Yes | Sender verified in Brevo |
 | `EMAIL_FROM_NAME` | No | Defaults to `Kivora` |
 | `EMAIL_OTP_SECRET` | No | HMAC secret for codes; defaults to the service role key |
-| `CORS_ALLOWED_ORIGINS` | Yes (Flutter web) | Comma-separated origins allowed to call `/api/auth/*` |
+| `CORS_ALLOWED_ORIGINS` | Yes (Flutter web) | Comma-separated origins allowed to call `/api/*` (needs the `Authorization` header allowed; the server does this) |
 | `KIVORA_API_URL` | Yes (Flutter, `--dart-define`) | Base URL of the web/admin server; defaults to `http://localhost:3000` |
+| `SUPPORT_EMAIL` | No (Flutter, `--dart-define`) | Address used by "Contact support" and "Report a problem"; defaults to `support@kivora.app` |

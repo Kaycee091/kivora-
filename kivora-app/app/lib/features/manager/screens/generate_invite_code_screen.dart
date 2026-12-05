@@ -1,8 +1,11 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/widgets/kivora_states.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class GenerateInviteCodeScreen extends StatefulWidget {
   final String? branchId;
@@ -23,8 +26,13 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
   final TextEditingController _maxUsesController = TextEditingController(text: '50');
   bool _unlimitedUses = false;
   bool _noExpiry = false;
-  DateTime? _selectedExpiryDate = DateTime.now().add(const Duration(days: 30));
+  // Codes stay valid through the whole chosen day (local time).
+  DateTime? _selectedExpiryDate = _endOfDay(DateTime.now().add(const Duration(days: 30)));
   bool _showCreateForm = false;
+  String? _codeError;
+  String? _maxUsesError;
+
+  static DateTime _endOfDay(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59, 59);
 
   @override
   void initState() {
@@ -39,8 +47,7 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
     super.dispose();
   }
 
-  String get _effectiveBranchId =>
-      widget.branchId ?? KivoraService().currentBranchId ?? '';
+  String get _effectiveBranchId => widget.branchId ?? KivoraService().currentBranchId ?? '';
 
   Future<void> _loadInviteCodes() async {
     setState(() => _isLoading = true);
@@ -51,22 +58,23 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
         if (mounted) {
           setState(() {
             _codes = codes;
-            _activeCode = codes.cast<BranchInviteCodeModel?>().firstWhere(
-                  (c) => c != null && c.isActive,
-                  orElse: () => codes.isNotEmpty ? codes.first : null,
-                );
+            // Only a usable code is shown as the current one; otherwise the
+            // "No Active Invite Code" card explains that members cannot join.
+            _activeCode = codes.where((c) => c.isActive).firstOrNull;
             _isLoading = false;
           });
         }
       } catch (e) {
         if (mounted) {
           setState(() => _isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to load invite codes: $e'),
-              backgroundColor: const Color(0xFFEF4444),
-            ),
-          );
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(kErrorText(e, 'Could not load invite codes. Please try again.')),
+                backgroundColor: KivoraColors.error,
+              ),
+            );
         }
       }
     } else {
@@ -74,33 +82,58 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
     }
   }
 
-  void _generateRandom() {
+  bool _generating = false;
+
+  /// Generates a random code and asks the server whether it is free across all
+  /// branches; a code already in use is replaced with a new one.
+  Future<void> _generateRandom() async {
+    if (_generating) return;
     final branch = KivoraService().getBranchById(_effectiveBranchId);
-    final prefix = (branch != null && branch.name.isNotEmpty)
-        ? (branch.name.length >= 3 ? branch.name.substring(0, 3).toUpperCase() : 'KIV')
-        : 'KIV';
-    final randomCode = KivoraService.generateSecureRandomCode(prefix: prefix);
+    final prefix = KivoraService.inviteCodePrefixFor(branch?.name);
+    setState(() => _generating = true);
+    String? chosen;
+    var unchecked = false;
+    for (var attempt = 0; attempt < 8 && chosen == null; attempt++) {
+      final candidate = KivoraService.generateSecureRandomCode(prefix: prefix);
+      if (_codes.any((c) => c.code.toUpperCase() == candidate)) continue;
+      final free = await KivoraService().isBranchCodeAvailable(candidate);
+      if (free == false) continue;
+      unchecked = free == null;
+      chosen = candidate;
+    }
+    if (!mounted) return;
     setState(() {
-      _customCodeController.text = randomCode;
+      _generating = false;
+      if (chosen == null) {
+        _codeError = 'Could not find a free code. Please try again.';
+      } else {
+        _customCodeController.text = chosen;
+        _codeError = null;
+      }
     });
+    if (chosen != null && unchecked) {
+      showKivoraSnack(context, 'Availability could not be checked now; the code is checked again when you save.');
+    }
   }
 
   Future<void> _copyToClipboard(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Invite code "$code" copied')),
-            ],
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Invite code "$code" copied')),
+              ],
+            ),
+            backgroundColor: KivoraColors.primary,
+            duration: const Duration(seconds: 2),
           ),
-          backgroundColor: const Color(0xFF0D9488),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+        );
     }
   }
 
@@ -114,10 +147,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF0D9488),
+            colorScheme: ColorScheme.light(
+              primary: KivoraColors.primary,
               onPrimary: Colors.white,
-              onSurface: Color(0xFF0F172A),
+              onSurface: KivoraColors.textPrimary,
             ),
           ),
           child: child!,
@@ -126,7 +159,7 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
     );
     if (picked != null) {
       setState(() {
-        _selectedExpiryDate = picked;
+        _selectedExpiryDate = _endOfDay(picked);
         _noExpiry = false;
       });
     }
@@ -134,26 +167,37 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
 
   Future<void> _handleCreateOrReplaceCode() async {
     final code = _customCodeController.text.trim().toUpperCase();
-    if (code.isEmpty || code.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter or generate a code with at least 4 characters.'),
-          backgroundColor: Color(0xFFEF4444),
-        ),
-      );
+    final int? parsedMaxUses = int.tryParse(_maxUsesController.text.trim());
+    setState(() {
+      _codeError = code.isEmpty ? 'Enter a code or tap Generate.' : KivoraService.inviteCodeProblem(code);
+      if (_codeError == null && _codes.any((c) => c.code.toUpperCase() == code)) {
+        _codeError = 'This branch has already used "$code". Choose a different code.';
+      }
+      _maxUsesError = _unlimitedUses
+          ? null
+          : (parsedMaxUses == null || parsedMaxUses < 1 ? 'Enter a whole number of 1 or more.' : null);
+    });
+    if (_codeError != null || _maxUsesError != null) return;
+
+    final DateTime? expiry = _noExpiry ? null : _selectedExpiryDate;
+    if (expiry != null && !expiry.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(tr('Choose an expiry date in the future, or turn on No Expiry.')),
+            backgroundColor: KivoraColors.error,
+          ),
+        );
       return;
     }
-
-    final int? maxUses = _unlimitedUses
-        ? null
-        : int.tryParse(_maxUsesController.text.trim());
-    final DateTime? expiry = _noExpiry ? null : _selectedExpiryDate;
+    final int? maxUses = _unlimitedUses ? null : parsedMaxUses;
 
     // Show confirmation dialog before replacing active code
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirm New Invite Code'),
+        title: Text(tr('Confirm New Invite Code')),
         content: Text(
           _activeCode != null && _activeCode!.isActive
               ? 'Activating "$code" will supersede your current active code "${_activeCode!.code}". Prospective members must use the new code. Continue?'
@@ -162,14 +206,14 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+            child: Text(tr('Cancel'), style: TextStyle(color: KivoraColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0D9488),
+              backgroundColor: KivoraColors.primary,
             ),
-            child: const Text('Confirm & Activate', style: TextStyle(color: Colors.white)),
+            child: Text(tr('Confirm & Activate'), style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -196,23 +240,27 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
         });
         await _loadInviteCodes();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Invite code "${created.code}" is now live and active!'),
-              backgroundColor: const Color(0xFF0D9488),
-            ),
-          );
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text('Invite code "${created.code}" is now live and active!'),
+                backgroundColor: KivoraColors.primary,
+              ),
+            );
         }
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save invite code: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(kErrorText(e, 'Could not save the invite code. Please try again.')),
+              backgroundColor: KivoraColors.error,
+            ),
+          );
       }
     }
   }
@@ -221,21 +269,21 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Revoke Invite Code'),
+        title: Text(tr('Revoke Invite Code')),
         content: Text(
           'Are you sure you want to revoke code "${code.code}"? Prospective members will no longer be able to use this code to join.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+            child: Text(tr('Cancel'), style: TextStyle(color: KivoraColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: KivoraColors.error,
             ),
-            child: const Text('Revoke Code', style: TextStyle(color: Colors.white)),
+            child: Text(tr('Revoke Code'), style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -252,22 +300,26 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
       await _loadInviteCodes();
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Code "${code.code}" has been revoked.'),
-            backgroundColor: const Color(0xFF0F172A),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Code "${code.code}" has been revoked.'),
+              backgroundColor: KivoraColors.textPrimary,
+            ),
+          );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to revoke code: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(kErrorText(e, 'Could not revoke the code. Please try again.')),
+              backgroundColor: KivoraColors.error,
+            ),
+          );
       }
     }
   }
@@ -276,19 +328,23 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reactivate Invite Code'),
-        content: Text('Reactivate code "${code.code}" so prospective members can use it again?'),
+        title: Text(tr('Reactivate Invite Code')),
+        content: Text(
+          _activeCode != null && _activeCode!.id != code.id
+              ? 'Reactivate code "${code.code}"? It will replace the current code "${_activeCode!.code}", which will be revoked.'
+              : 'Reactivate code "${code.code}" so prospective members can use it again?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+            child: Text(tr('Cancel'), style: TextStyle(color: KivoraColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0D9488),
+              backgroundColor: KivoraColors.primary,
             ),
-            child: const Text('Reactivate', style: TextStyle(color: Colors.white)),
+            child: Text(tr('Reactivate'), style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -305,22 +361,26 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
       await _loadInviteCodes();
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Code "${code.code}" has been reactivated.'),
-            backgroundColor: const Color(0xFF0D9488),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Code "${code.code}" has been reactivated.'),
+              backgroundColor: KivoraColors.primary,
+            ),
+          );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to reactivate code: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(kErrorText(e, 'Could not reactivate the code. Please try again.')),
+              backgroundColor: KivoraColors.error,
+            ),
+          );
       }
     }
   }
@@ -328,32 +388,32 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
   @override
   Widget build(BuildContext context) {
     final branch = KivoraService().getBranchById(_effectiveBranchId);
-    final branchName = branch?.name ?? 'Techverve Branch';
+    final branchName = branch?.name ?? 'Your Branch';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/manager/dashboard'),
         ),
-        title: const Text(
-          'Branch Invite Codes',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Branch Invite Codes'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF64748B)),
+            icon: Icon(Icons.refresh, color: KivoraColors.textMuted),
             tooltip: 'Refresh codes',
             onPressed: _loadInviteCodes,
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF0D9488)))
+          ? Center(child: CircularProgressIndicator(color: KivoraColors.primary))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20.0),
               child: Column(
@@ -365,10 +425,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDFA),
+                          color: KivoraColors.primarySubtle,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.domain, color: Color(0xFF0D9488), size: 22),
+                        child: Icon(Icons.domain, color: KivoraColors.primary, size: 22),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -377,11 +437,12 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                           children: [
                             Text(
                               branchName,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              style:
+                                  TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                             ),
-                            const Text(
-                              'Manage member onboarding invitation codes',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            Text(
+                              tr('Manage member onboarding invitation codes'),
+                              style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                             ),
                           ],
                         ),
@@ -408,7 +469,7 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   // 3. History of Past Invite Codes
                   Text(
                     'All Invite Codes (${_codes.length})',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                   ),
                   const SizedBox(height: 12),
 
@@ -417,14 +478,14 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: KivoraColors.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: KivoraColors.border),
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Text(
-                          'No invite codes created yet for this branch.',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          tr('No invite codes created yet for this branch.'),
+                          style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
                         ),
                       ),
                     )
@@ -441,23 +502,21 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
   Widget _buildActiveCodeCard(BranchInviteCodeModel code) {
     final statusColor = _getStatusColor(code);
     final statusBg = _getStatusBg(code);
-    final expiryText = code.expiresAt != null
-        ? 'Expires ${DateFormat('MMM d, yyyy').format(code.expiresAt!)}'
-        : 'Never expires';
-    final usesText = code.maxUses != null
-        ? '${code.usedCount} of ${code.maxUses} uses'
-        : '${code.usedCount} uses (Unlimited)';
+    final expiryText =
+        code.expiresAt != null ? 'Expires ${DateFormat('MMM d, yyyy').format(code.expiresAt!)}' : 'Never expires';
+    final usesText =
+        code.maxUses != null ? '${code.usedCount} of ${code.maxUses} uses' : '${code.usedCount} uses (Unlimited)';
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
+        border: Border.all(color: KivoraColors.border, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0D9488).withOpacity(0.06),
+            color: KivoraColors.primary.withOpacity(0.06),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -469,9 +528,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'CURRENT INVITE CODE',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 1.2),
+              Text(
+                tr('CURRENT INVITE CODE'),
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.bold, color: KivoraColors.textMuted, letterSpacing: 1.2),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -492,10 +552,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
           // Big Code Display
           SelectableText(
             code.code,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 32,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF0D9488),
+              color: KivoraColors.primary,
               letterSpacing: 3,
               fontFamily: 'monospace',
             ),
@@ -507,7 +567,7 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: KivoraColors.background,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -515,17 +575,21 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.people_alt_outlined, size: 16, color: Color(0xFF64748B)),
+                    Icon(Icons.people_alt_outlined, size: 16, color: KivoraColors.textMuted),
                     const SizedBox(width: 6),
-                    Text(usesText, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                    Text(usesText,
+                        style:
+                            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
                   ],
                 ),
-                Container(width: 1, height: 16, color: const Color(0xFFE2E8F0)),
+                Container(width: 1, height: 16, color: KivoraColors.border),
                 Row(
                   children: [
-                    const Icon(Icons.timer_outlined, size: 16, color: Color(0xFF64748B)),
+                    Icon(Icons.timer_outlined, size: 16, color: KivoraColors.textMuted),
                     const SizedBox(width: 6),
-                    Text(expiryText, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                    Text(expiryText,
+                        style:
+                            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
                   ],
                 ),
               ],
@@ -543,9 +607,9 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   child: ElevatedButton.icon(
                     onPressed: () => _copyToClipboard(code.code),
                     icon: const Icon(Icons.copy, size: 16, color: Colors.white),
-                    label: const Text('Copy Code', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                    label: Text(tr('Copy Code'), style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D9488),
+                      backgroundColor: KivoraColors.primary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       elevation: 0,
                     ),
@@ -558,10 +622,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   height: 46,
                   child: OutlinedButton.icon(
                     onPressed: _isSaving ? null : () => _handleRevokeCode(code),
-                    icon: const Icon(Icons.block, size: 16, color: Color(0xFFEF4444)),
-                    label: const Text('Revoke', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+                    icon: Icon(Icons.block, size: 16, color: KivoraColors.error),
+                    label: Text(tr('Revoke'), style: TextStyle(color: KivoraColors.error, fontWeight: FontWeight.bold)),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFEF4444)),
+                      side: BorderSide(color: KivoraColors.error),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
@@ -571,10 +635,11 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   height: 46,
                   child: OutlinedButton.icon(
                     onPressed: _isSaving ? null : () => _handleReactivateCode(code),
-                    icon: const Icon(Icons.check, size: 16, color: Color(0xFF0D9488)),
-                    label: const Text('Reactivate', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                    icon: Icon(Icons.check, size: 16, color: KivoraColors.primary),
+                    label: Text(tr('Reactivate'),
+                        style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.bold)),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF0D9488)),
+                      side: BorderSide(color: KivoraColors.primary),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
@@ -591,32 +656,38 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
+        color: KivoraColors.warningSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFFDE68A)),
+        border: Border.all(color: KivoraColors.warning.withValues(alpha: 0.5)),
       ),
       child: Column(
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 36),
+          Icon(Icons.warning_amber_rounded, color: KivoraColors.warning, size: 36),
           const SizedBox(height: 10),
-          const Text(
-            'No Active Invite Code',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+          Text(
+            tr('No Active Invite Code'),
+            style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: KivoraColors.isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E)),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Prospective members cannot join your branch until an active invitation code is created.',
-            style: TextStyle(fontSize: 12.5, color: Color(0xFFB45309)),
+          Text(
+            tr('Prospective members cannot join your branch until an active invitation code is created.'),
+            style: TextStyle(fontSize: 12.5, color: KivoraColors.warning),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 14),
           ElevatedButton(
             onPressed: () => setState(() => _showCreateForm = true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD97706),
+              backgroundColor: KivoraColors.warning,
               elevation: 0,
             ),
-            child: const Text('Create Invite Code Now', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child:
+                // Dark text stays readable on amber in both themes.
+                Text(tr('Create Invite Code Now'),
+                    style: const TextStyle(color: Color(0xFF451A03), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -628,9 +699,9 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: KivoraColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,28 +711,28 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.add_circle_outline, color: Color(0xFF0D9488), size: 20),
+                  Icon(Icons.add_circle_outline, color: KivoraColors.primary, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     _activeCode != null ? 'Create or Replace Code' : 'Create New Invite Code',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                   ),
                 ],
               ),
               TextButton(
                 onPressed: () => setState(() => _showCreateForm = !_showCreateForm),
-                child: Text(_showCreateForm ? 'Hide' : 'Customize', style: const TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                child: Text(_showCreateForm ? 'Hide' : 'Customize',
+                    style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
-
           if (_showCreateForm) ...[
-            const Divider(height: 24, color: Color(0xFFF1F5F9)),
+            Divider(height: 24, color: KivoraColors.surfaceMuted),
 
             // Code input row
-            const Text(
-              'Invite Code *',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+            Text(
+              tr('Invite Code *'),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
             ),
             const SizedBox(height: 6),
             Row(
@@ -670,10 +741,17 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   child: TextField(
                     controller: _customCodeController,
                     textCapitalization: TextCapitalization.characters,
+                    maxLength: 32,
+                    onChanged: (_) {
+                      if (_codeError != null) setState(() => _codeError = null);
+                    },
                     decoration: InputDecoration(
                       hintText: 'e.g. TECHVERVE-2026',
+                      errorText: _codeError,
+                      errorMaxLines: 3,
+                      counterText: '',
                       filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
+                      fillColor: KivoraColors.background,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
@@ -681,11 +759,12 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: _generateRandom,
-                  icon: const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF0D9488)),
-                  label: const Text('Generate', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                  onPressed: _generating ? null : _generateRandom,
+                  icon: Icon(Icons.auto_awesome, size: 16, color: KivoraColors.primary),
+                  label:
+                      Text(tr('Generate'), style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.bold)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF0D9488)),
+                    side: BorderSide(color: KivoraColors.primary),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                   ),
@@ -704,21 +783,23 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                       Expanded(
                         child: Text(
                           'Preview: $generatedText (Save & Activate to apply)',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted, fontStyle: FontStyle.italic),
                         ),
                       ),
                       TextButton.icon(
                         onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Please tap "Save & Activate Code" first to save before copying.'),
-                              backgroundColor: Color(0xFFF59E0B),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(tr('Please tap "Save & Activate Code" first to save before copying.')),
+                                backgroundColor: KivoraColors.warning,
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
                         },
-                        icon: const Icon(Icons.copy, size: 14, color: Color(0xFF94A3B8)),
-                        label: const Text('Copy', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                        icon: Icon(Icons.copy, size: 14, color: KivoraColors.textMuted),
+                        label: Text(tr('Copy'), style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                       ),
                     ],
                   ),
@@ -732,16 +813,16 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Maximum Uses',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                Text(
+                  tr('Maximum Uses'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
                 ),
                 Row(
                   children: [
-                    const Text('Unlimited', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                    Text(tr('Unlimited'), style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                     Switch.adaptive(
                       value: _unlimitedUses,
-                      activeColor: const Color(0xFF0D9488),
+                      activeColor: KivoraColors.primary,
                       onChanged: (val) => setState(() => _unlimitedUses = val),
                     ),
                   ],
@@ -752,11 +833,16 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
               TextField(
                 controller: _maxUsesController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                onChanged: (_) {
+                  if (_maxUsesError != null) setState(() => _maxUsesError = null);
+                },
                 decoration: InputDecoration(
                   hintText: '50',
+                  errorText: _maxUsesError,
                   suffixText: 'uses',
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
+                  fillColor: KivoraColors.background,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
@@ -769,16 +855,16 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Expiration Date',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                Text(
+                  tr('Expiration Date'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
                 ),
                 Row(
                   children: [
-                    const Text('No Expiry', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                    Text(tr('No Expiry'), style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                     Switch.adaptive(
                       value: _noExpiry,
-                      activeColor: const Color(0xFF0D9488),
+                      activeColor: KivoraColors.primary,
                       onChanged: (val) => setState(() => _noExpiry = val),
                     ),
                   ],
@@ -792,9 +878,9 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: KivoraColors.background,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    border: Border.all(color: KivoraColors.borderStrong),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -803,9 +889,9 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                         _selectedExpiryDate != null
                             ? DateFormat('EEEE, MMMM d, yyyy').format(_selectedExpiryDate!)
                             : 'Select Expiry Date',
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                        style: TextStyle(fontSize: 13, color: KivoraColors.textPrimary),
                       ),
-                      const Icon(Icons.calendar_today, size: 16, color: Color(0xFF0D9488)),
+                      Icon(Icons.calendar_today, size: 16, color: KivoraColors.primary),
                     ],
                   ),
                 ),
@@ -821,7 +907,7 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _handleCreateOrReplaceCode,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
+                  backgroundColor: KivoraColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   elevation: 0,
                 ),
@@ -831,8 +917,8 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                         height: 20,
                         child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                       )
-                    : const Text(
-                        'Save & Activate Code',
+                    : Text(
+                        tr('Save & Activate Code'),
                         style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
                       ),
               ),
@@ -846,17 +932,15 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
   Widget _buildHistoryCodeTile(BranchInviteCodeModel code) {
     final statusColor = _getStatusColor(code);
     final statusBg = _getStatusBg(code);
-    final dateStr = code.createdAt != null
-        ? DateFormat('MMM d, yyyy').format(code.createdAt!)
-        : 'Unknown date';
+    final dateStr = code.createdAt != null ? DateFormat('MMM d, yyyy').format(code.createdAt!) : 'Unknown date';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: KivoraColors.border),
       ),
       child: Row(
         children: [
@@ -868,10 +952,10 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                   children: [
                     Text(
                       code.code,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: KivoraColors.textPrimary,
                         fontFamily: 'monospace',
                       ),
                     ),
@@ -891,28 +975,30 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Created $dateStr • ${code.usedCount} ${code.maxUses != null ? '/ ${code.maxUses}' : ''} uses',
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  'Created $dateStr • ${code.maxUses != null ? '${code.usedCount} / ${code.maxUses}' : '${code.usedCount} (unlimited)'} uses'
+                  '${code.expiresAt != null ? ' • Expires ${DateFormat('MMM d, yyyy').format(code.expiresAt!)}' : ''}',
+                  style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted),
                 ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.copy, size: 18, color: Color(0xFF64748B)),
+            icon: Icon(Icons.copy, size: 18, color: KivoraColors.textMuted),
             tooltip: 'Copy code',
             onPressed: () => _copyToClipboard(code.code),
           ),
           if (!code.isRevoked)
             IconButton(
-              icon: const Icon(Icons.block, size: 18, color: Color(0xFFEF4444)),
+              icon: Icon(Icons.block, size: 18, color: KivoraColors.error),
               tooltip: 'Revoke',
-              onPressed: () => _handleRevokeCode(code),
+              onPressed: _isSaving ? null : () => _handleRevokeCode(code),
             )
-          else
+          // Expired or used-up codes cannot come back: create a new code instead.
+          else if (!code.isExpired && !code.isExhausted)
             IconButton(
-              icon: const Icon(Icons.check, size: 18, color: Color(0xFF0D9488)),
+              icon: Icon(Icons.check, size: 18, color: KivoraColors.primary),
               tooltip: 'Reactivate',
-              onPressed: () => _handleReactivateCode(code),
+              onPressed: _isSaving ? null : () => _handleReactivateCode(code),
             ),
         ],
       ),
@@ -920,16 +1006,16 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
   }
 
   Color _getStatusColor(BranchInviteCodeModel code) {
-    if (code.isRevoked) return const Color(0xFFEF4444);
-    if (code.isExpired) return const Color(0xFFF59E0B);
+    if (code.isRevoked) return KivoraColors.error;
+    if (code.isExpired) return KivoraColors.warning;
     if (code.isExhausted) return const Color(0xFF8B5CF6);
-    return const Color(0xFF059669);
+    return KivoraColors.success;
   }
 
   Color _getStatusBg(BranchInviteCodeModel code) {
-    if (code.isRevoked) return const Color(0xFFFEF2F2);
-    if (code.isExpired) return const Color(0xFFFFFBEB);
-    if (code.isExhausted) return const Color(0xFFF5F3FF);
-    return const Color(0xFFECFDF5);
+    if (code.isRevoked) return KivoraColors.errorSurface;
+    if (code.isExpired) return KivoraColors.warningSurface;
+    if (code.isExhausted) return const Color(0xFF8B5CF6).withValues(alpha: 0.15);
+    return KivoraColors.successSurface;
   }
 }

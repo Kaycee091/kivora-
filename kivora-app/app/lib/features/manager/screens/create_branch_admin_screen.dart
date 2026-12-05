@@ -1,6 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class CreateBranchAdminScreen extends StatefulWidget {
   final Map<String, dynamic>? branchData;
@@ -130,7 +132,7 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to save branch: $e'),
-          backgroundColor: const Color(0xFFEF4444),
+          backgroundColor: KivoraColors.error,
           duration: const Duration(seconds: 5),
           action: SnackBarAction(
             label: 'Retry',
@@ -145,13 +147,13 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
           key: const Key('create_branch_admin_back_btn'),
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () {
             // Save admin inputs before going back so they survive Back navigation
             KivoraService().updateBranchDraftAdmin(
@@ -167,9 +169,9 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
             }
           },
         ),
-        title: const Text(
-          'Create Branch - Add Admin',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Create Branch - Add Admin'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -179,29 +181,32 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Branch Administrator',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Branch Administrator'),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Assign the primary administrator or branch manager responsible for governance.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              Text(
+                tr('Assign the primary administrator or branch manager responsible for governance.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
               ),
               const SizedBox(height: 28),
 
               // Full Name
-              const Text('Administrator Full Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Administrator Full Name *'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
                   hintText: 'Enter administrator full name',
                   errorText: _nameError,
-                  prefixIcon: const Icon(Icons.person_outline, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.person_outline, size: 20, color: KivoraColors.primary),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   if (_nameError != null) setState(() => _nameError = null);
@@ -217,7 +222,8 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
               const SizedBox(height: 16),
 
               // Email
-              const Text('Email Address *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Email Address *'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _emailCtrl,
@@ -225,10 +231,12 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
                 decoration: InputDecoration(
                   hintText: 'admin@organization.org',
                   errorText: _emailError,
-                  prefixIcon: const Icon(Icons.email_outlined, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.email_outlined, size: 20, color: KivoraColors.primary),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   if (_emailError != null) setState(() => _emailError = null);
@@ -244,7 +252,8 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
               const SizedBox(height: 16),
 
               // Phone Number
-              const Text('Phone Number (Optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Phone Number (Optional)'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _phoneCtrl,
@@ -252,10 +261,12 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
                 decoration: InputDecoration(
                   hintText: 'e.g. +234 801 234 5678',
                   errorText: _phoneError,
-                  prefixIcon: const Icon(Icons.phone_outlined, size: 20, color: Color(0xFF0D9488)),
+                  prefixIcon: Icon(Icons.phone_outlined, size: 20, color: KivoraColors.primary),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                  fillColor: KivoraColors.background,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: KivoraColors.borderStrong)),
                 ),
                 onChanged: (val) {
                   if (_phoneError != null) setState(() => _phoneError = null);
@@ -271,22 +282,23 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
               const SizedBox(height: 16),
 
               // Role Dropdown
-              const Text('Role', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+              Text(tr('Role'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: KivoraColors.background,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(color: KivoraColors.borderStrong),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _role,
                     isExpanded: true,
-                    items: const [
-                      DropdownMenuItem(value: 'Branch Manager', child: Text('Branch Manager')),
-                      DropdownMenuItem(value: 'Branch Admin', child: Text('Branch Admin')),
+                    items: [
+                      DropdownMenuItem(value: 'Branch Manager', child: Text(tr('Branch Manager'))),
+                      DropdownMenuItem(value: 'Branch Admin', child: Text(tr('Branch Admin'))),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -311,13 +323,17 @@ class _CreateBranchAdminScreenState extends State<CreateBranchAdminScreen> {
                 child: ElevatedButton(
                   onPressed: _isCreating ? null : _handleCreate,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
                   child: _isCreating
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                      : const Text('Create Branch', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                      : Text(tr('Create Branch'),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
               const SizedBox(height: 20),

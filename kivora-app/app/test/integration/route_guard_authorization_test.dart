@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kivora_app/core/utils/greeting.dart';
 import 'package:kivora_app/app.dart';
 import 'package:kivora_app/core/routing/app_router.dart';
 import 'package:kivora_app/core/services/auth_service.dart';
@@ -77,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Guard must block ordinary member from manager routes and redirect to /member/home
-    expect(find.text('Good morning,'), findsOneWidget);
+    expect(find.text('${greetingFor(DateTime.now())},'), findsOneWidget);
     expect(find.text('Branch Manager Sign In'), findsNothing);
 
     // 6. User is authenticated as a Branch Manager

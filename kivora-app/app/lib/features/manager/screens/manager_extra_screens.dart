@@ -1,5 +1,10 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/device_permissions_panel.dart';
+import '../../../core/utils/support_contact.dart';
+import '../../../core/widgets/kivora_states.dart';
 
 /// EXTRA — Manager Support screen
 class ManagerSupportScreen extends StatelessWidget {
@@ -14,11 +19,13 @@ class ManagerSupportScreen extends StatelessWidget {
       },
       {
         'q': 'How do I generate an invite code?',
-        'a': 'Navigate to Quick Actions on your dashboard and tap "Create Invite Code". The code can be shared with prospective members.',
+        'a':
+            'Navigate to Quick Actions on your dashboard and tap "Create Invite Code". The code can be shared with prospective members.',
       },
       {
         'q': 'How do I configure attendance rules?',
-        'a': 'Go to Branch Settings → Attendance Rules to configure grace periods, late thresholds, and half-day cutoffs.',
+        'a':
+            'Go to Branch Settings → Attendance Rules to configure grace periods, late thresholds, and half-day cutoffs.',
       },
       {
         'q': 'Can I export attendance reports?',
@@ -31,17 +38,17 @@ class ManagerSupportScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Help & Support',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Help & Support'),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
       ),
       body: SingleChildScrollView(
@@ -52,15 +59,27 @@ class ManagerSupportScreen extends StatelessWidget {
             // Contact cards
             Row(
               children: [
-                Expanded(child: _buildContactCard(Icons.email_outlined, 'Email Support', 'support@kivora.app', const Color(0xFF3B82F6))),
+                Expanded(
+                  child: _buildContactCard(Icons.email_outlined, 'Email Support', kSupportEmail, KivoraColors.info,
+                      () => openSupportEmail(context, subject: 'Kivora manager support')),
+                ),
                 const SizedBox(width: 12),
-                Expanded(child: _buildContactCard(Icons.chat_bubble_outline, 'Live Chat', 'Available 9–5', const Color(0xFF0D9488))),
+                Expanded(
+                  child: _buildContactCard(
+                      Icons.report_problem_outlined,
+                      'Report a Problem',
+                      'We reply by email',
+                      KivoraColors.primary,
+                      () => openSupportEmail(context,
+                          subject: 'Problem report', body: 'What happened?\n\nWhat did you expect?\n')),
+                ),
               ],
             ),
 
             const SizedBox(height: 24),
 
-            const Text('Frequently Asked Questions', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+            Text(tr('Frequently Asked Questions'),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
             const SizedBox(height: 12),
 
             ...faqs.map((faq) => _buildFaqTile(faq['q']!, faq['a']!)),
@@ -71,32 +90,35 @@ class ManagerSupportScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: KivoraColors.warningSurface,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.bug_report_outlined, color: Color(0xFFF59E0B), size: 22),
+                  Icon(Icons.bug_report_outlined, color: KivoraColors.warning, size: 22),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Report a Bug', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
-                        Text('Help us improve Kivora by reporting issues', style: TextStyle(fontSize: 11, color: Color(0xFFB45309))),
+                        Text(tr('Report a Bug'),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+                        Text(tr('Help us improve Kivora by reporting issues'),
+                            style: TextStyle(fontSize: 11, color: KivoraColors.warning)),
                       ],
                     ),
                   ),
                   ElevatedButton(
-                    onPressed: () {},
+                    onPressed: () => openSupportEmail(context,
+                        subject: 'Bug report', body: 'Steps to reproduce:\n1.\n\nWhat happened:\n\nWhat I expected:\n'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF59E0B),
+                      backgroundColor: KivoraColors.warning,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
-                    child: const Text('Report', style: TextStyle(fontSize: 12)),
+                    child: Text(tr('Report'), style: TextStyle(fontSize: 12)),
                   ),
                 ],
               ),
@@ -107,25 +129,33 @@ class ManagerSupportScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildContactCard(IconData icon, String title, String subtitle, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 42, height: 42,
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(height: 8),
-          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-          Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-        ],
+  Widget _buildContactCard(IconData icon, String title, String subtitle, Color color, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: KivoraColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: KivoraColors.border),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(height: 8),
+            Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            Text(subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: KivoraColors.textMuted)),
+          ],
+        ),
       ),
     );
   }
@@ -134,18 +164,19 @@ class ManagerSupportScreen extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: KivoraColors.border),
       ),
       child: ExpansionTile(
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        title: Text(question, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
-        iconColor: const Color(0xFF0D9488),
+        title: Text(question,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textPrimary)),
+        iconColor: KivoraColors.primary,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Text(answer, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
+            child: Text(answer, style: TextStyle(fontSize: 12, color: KivoraColors.textMuted, height: 1.5)),
           ),
         ],
       ),
@@ -160,17 +191,17 @@ class ManagerPrivacyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Privacy Policy',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Privacy Policy'),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
       ),
       body: SingleChildScrollView(
@@ -181,18 +212,18 @@ class ManagerPrivacyScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: KivoraColors.infoSurface,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFBFDBFE)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.privacy_tip_outlined, color: Color(0xFF3B82F6), size: 24),
+                  Icon(Icons.privacy_tip_outlined, color: KivoraColors.info, size: 24),
                   SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Last updated: October 22, 2026',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF1D4ED8), fontWeight: FontWeight.w600),
+                      tr('Last updated: October 22, 2026'),
+                      style: TextStyle(fontSize: 13, color: KivoraColors.info, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -200,17 +231,17 @@ class ManagerPrivacyScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             _buildPrivacySection('Data We Collect',
-              'Kivora collects attendance records, GPS coordinates, device identifiers, biometric fingerprints (locally stored only), and network information to provide the attendance verification service.'),
+                'Kivora collects attendance records, GPS coordinates, device identifiers, biometric fingerprints (locally stored only), and network information to provide the attendance verification service.'),
             _buildPrivacySection('How We Use Your Data',
-              'Your data is used exclusively to verify attendance, generate reports for your organization, and maintain audit trails for compliance purposes.'),
+                'Your data is used exclusively to verify attendance, generate reports for your organization, and maintain audit trails for compliance purposes.'),
             _buildPrivacySection('Data Storage & Security',
-              'All data is encrypted in transit using TLS 1.3 and at rest using AES-256. Biometric data never leaves your device.'),
+                'All data is encrypted in transit using TLS 1.3 and at rest using AES-256. Biometric data never leaves your device.'),
             _buildPrivacySection('Data Retention',
-              'Attendance records are retained for 3 years. You may request deletion of your account and associated data at any time by contacting support.'),
+                'Attendance records are retained for 3 years. You may request deletion of your account and associated data at any time by contacting support.'),
             _buildPrivacySection('Third Parties',
-              'Kivora does not sell your data. We use Supabase for database infrastructure and may share anonymized aggregate statistics with your organization administrators.'),
+                'Kivora does not sell your data. We use Supabase for database infrastructure and may share anonymized aggregate statistics with your organization administrators.'),
             _buildPrivacySection('Your Rights',
-              'You have the right to access, correct, or request deletion of your personal data. Contact support@kivora.app to exercise these rights.'),
+                'You have the right to access, correct, or request deletion of your personal data. Contact support@kivora.app to exercise these rights.'),
           ],
         ),
       ),
@@ -223,9 +254,9 @@ class ManagerPrivacyScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
           const SizedBox(height: 8),
-          Text(content, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.6)),
+          Text(content, style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.6)),
         ],
       ),
     );
@@ -239,17 +270,17 @@ class ManagerAboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'About Kivora',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('About Kivora'),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
       ),
       body: SingleChildScrollView(
@@ -262,7 +293,7 @@ class ManagerAboutScreen extends StatelessWidget {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: const Color(0xFF0D9488),
+                color: KivoraColors.primary,
                 borderRadius: BorderRadius.circular(24),
               ),
               child: const Center(
@@ -270,16 +301,18 @@ class ManagerAboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Kivora', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-            const Text('Smart Attendance Platform', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+            Text(tr('Kivora'),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            Text(tr('Smart Attendance Platform'), style: TextStyle(fontSize: 13, color: KivoraColors.textMuted)),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: KivoraColors.infoSurface,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Text('Version 1.0.0 (Build 100)', style: TextStyle(fontSize: 12, color: Color(0xFF3B82F6), fontWeight: FontWeight.w600)),
+              child: Text(tr('Version 1.0.0 (Build 100)'),
+                  style: TextStyle(fontSize: 12, color: KivoraColors.info, fontWeight: FontWeight.w600)),
             ),
             const SizedBox(height: 32),
             _buildAboutTile(Icons.description_outlined, 'Terms of Service', () {}),
@@ -287,7 +320,8 @@ class ManagerAboutScreen extends StatelessWidget {
             _buildAboutTile(Icons.help_outline, 'Help & Support', () => context.push('/manager/support')),
             _buildAboutTile(Icons.open_in_new, 'Visit Website', () {}),
             const SizedBox(height: 32),
-            const Text('© 2026 Kivora. All rights reserved.', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+            Text(tr('© 2026 Kivora. All rights reserved.'),
+                style: TextStyle(fontSize: 11, color: KivoraColors.textMuted)),
           ],
         ),
       ),
@@ -298,14 +332,14 @@ class ManagerAboutScreen extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: KivoraColors.border),
       ),
       child: ListTile(
-        leading: Icon(icon, color: const Color(0xFF0D9488), size: 20),
-        title: Text(label, style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A))),
-        trailing: const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1)),
+        leading: Icon(icon, color: KivoraColors.primary, size: 20),
+        title: Text(label, style: TextStyle(fontSize: 14, color: KivoraColors.textPrimary)),
+        trailing: Icon(Icons.chevron_right, color: KivoraColors.borderStrong),
         onTap: onTap,
       ),
     );
@@ -313,166 +347,29 @@ class ManagerAboutScreen extends StatelessWidget {
 }
 
 /// EXTRA — Manager Device Permissions screen
-class ManagerPermissionsScreen extends StatefulWidget {
+class ManagerPermissionsScreen extends StatelessWidget {
   const ManagerPermissionsScreen({super.key});
-
-  @override
-  State<ManagerPermissionsScreen> createState() => _ManagerPermissionsScreenState();
-}
-
-class _ManagerPermissionsScreenState extends State<ManagerPermissionsScreen> {
-  bool _locationEnabled = true;
-  bool _cameraEnabled = true;
-  bool _biometricEnabled = true;
-  bool _notificationsEnabled = true;
-  bool _storageEnabled = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Color(0xFF0F172A)),
-          onPressed: () => context.pop(),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Device Permissions',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/settings')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        KivoraCard(
+          child: Row(children: [
+            Icon(Icons.info_outline, color: KivoraColors.primary, size: 18),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(tr('Kivora needs these permissions to verify attendance accurately.'),
+                  style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+            ),
+          ]),
         ),
-        title: const Text(
-          'Device Permissions',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0FDFA),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFCCFBF1)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.info_outline, color: Color(0xFF0D9488), size: 18),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kivora needs these permissions to verify attendance accurately.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF0F766E)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildPermTile(
-              Icons.location_on_outlined,
-              'Location',
-              'Required for GPS-based geofence verification',
-              _locationEnabled,
-              (v) => setState(() => _locationEnabled = v),
-              const Color(0xFF10B981),
-            ),
-            _buildPermTile(
-              Icons.camera_alt_outlined,
-              'Camera',
-              'Used for profile photo and document uploads',
-              _cameraEnabled,
-              (v) => setState(() => _cameraEnabled = v),
-              const Color(0xFF3B82F6),
-            ),
-            _buildPermTile(
-              Icons.fingerprint,
-              'Biometrics',
-              'Enables fingerprint login and attendance verification',
-              _biometricEnabled,
-              (v) => setState(() => _biometricEnabled = v),
-              const Color(0xFF8B5CF6),
-            ),
-            _buildPermTile(
-              Icons.notifications_outlined,
-              'Notifications',
-              'Sends alerts for approvals, announcements, and reminders',
-              _notificationsEnabled,
-              (v) => setState(() => _notificationsEnabled = v),
-              const Color(0xFFF59E0B),
-            ),
-            _buildPermTile(
-              Icons.folder_outlined,
-              'Storage',
-              'Needed to save exported reports locally',
-              _storageEnabled,
-              (v) => setState(() => _storageEnabled = v),
-              const Color(0xFF64748B),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {},
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: const Text('Open System Settings'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0D9488),
-                  side: const BorderSide(color: Color(0xFF0D9488)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPermTile(
-    IconData icon,
-    String title,
-    String subtitle,
-    bool value,
-    ValueChanged<bool> onChanged,
-    Color color,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40, height: 40,
-            decoration: BoxDecoration(
-              color: value ? color.withOpacity(0.12) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: value ? color : const Color(0xFF94A3B8), size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: color,
-          ),
-        ],
-      ),
+        SizedBox(height: 16),
+        DevicePermissionsPanel(),
+      ]),
     );
   }
 }
