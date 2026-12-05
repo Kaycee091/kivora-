@@ -28,6 +28,13 @@ export function getSupabaseAdminConfig() {
   };
 }
 
+export function getSupabasePublicConfig() {
+  return {
+    url: required('NEXT_PUBLIC_SUPABASE_URL'),
+    anonKey: required('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
+  };
+}
+
 export function getOtpSecret(): string {
   // Falls back to the service role key so a separate secret is optional.
   return process.env.EMAIL_OTP_SECRET?.trim() || required('SUPABASE_SERVICE_ROLE_KEY');
@@ -38,4 +45,13 @@ export function getAllowedOrigins(): string[] {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+}
+
+export function getIdCardSecret(): string {
+  // A dedicated secret is preferred; otherwise derive from an existing server secret.
+  return (
+    process.env.ID_CARD_SIGNING_SECRET?.trim() ||
+    process.env.EMAIL_OTP_SECRET?.trim() ||
+    required('SUPABASE_SERVICE_ROLE_KEY')
+  );
 }

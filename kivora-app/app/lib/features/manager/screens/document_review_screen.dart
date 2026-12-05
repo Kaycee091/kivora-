@@ -1,198 +1,145 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Manager: review a member's identity documents. Files live in the private
+/// `id-documents` bucket and are shown through short-lived signed URLs.
 class DocumentReviewScreen extends StatefulWidget {
-  final String memberName;
-  const DocumentReviewScreen({super.key, this.memberName = 'Member'});
+  /// The member's user id.
+  final String memberId;
+  const DocumentReviewScreen({super.key, required this.memberId});
 
   @override
   State<DocumentReviewScreen> createState() => _DocumentReviewScreenState();
 }
 
 class _DocumentReviewScreenState extends State<DocumentReviewScreen> {
-  final List<Map<String, dynamic>> _docs = [
-    {'name': 'Profile Photo', 'status': 'Verified'},
-    {'name': 'National ID', 'status': 'Verified'},
-    {'name': 'Student ID', 'status': 'Verified'},
-    {'name': 'Birth Certificate', 'status': 'Verified'},
-  ];
+  final _data = BranchDataService();
 
-  void _handleDecision(String decision) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Documents $decision successfully.'),
-        backgroundColor: decision == 'Approved' ? const Color(0xFF0D9488) : const Color(0xFFEF4444),
-      ),
-    );
-    context.pop();
+  static const _typeLabels = {
+    'profile_photo': 'Profile Photo',
+    'national_id': 'National ID',
+    'student_id': 'Student ID',
+    'staff_id': 'Staff ID',
+    'passport': 'Passport',
+    'birth_certificate': 'Birth Certificate',
+  };
+
+  Future<void> _review(IdentityDocumentItem d, String status) async {
+    String? reason;
+    if (status != 'reviewed') {
+      reason = await askKivoraReason(context,
+          title: status == 'rejected' ? 'Reject document?' : 'Ask for a new upload?',
+          hint: 'Reason shown to the member',
+          confirmLabel: status == 'rejected' ? 'Reject' : 'Request',
+          required: true);
+      if (reason == null) return;
+    }
+    try {
+      await _data.reviewIdentityDocument(
+          branchId: KivoraService().currentBranchId ?? '', documentId: d.id, status: status, reason: reason);
+      if (mounted) {
+        showKivoraSnack(
+            context,
+            status == 'reviewed'
+                ? 'Document verified.'
+                : (status == 'rejected' ? 'Document rejected.' : 'New upload requested.'));
+      }
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Document Review',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/members/${widget.memberId}')),
+      body: KivoraAsyncList<IdentityDocumentItem>(
+        load: () => _data.fetchIdentityDocuments(widget.memberId),
+        refreshOn: _data,
+        empty: const KivoraEmptyView(
+          icon: Icons.folder_open_outlined,
+          title: 'No documents uploaded',
+          message: 'Identity documents the member uploads will appear here for review.',
         ),
-        title: const Text(
-          'Document Verification',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Member header
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 28,
-                      backgroundColor: Color(0xFFE0F2F1),
-                      child: Text('SJ', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D9488))),
-                    ),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.memberName,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Member • ${KivoraService().currentBranch?.name ?? "Techverve"}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'Pending Review',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              const Text(
-                'Uploaded Documents',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 12),
-
-              // Documents list
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _docs.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final doc = _docs[index];
-                  return Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDFA),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(Icons.description_outlined, color: Color(0xFF0D9488), size: 20),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                doc['name'] as String,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                doc['status'] as String,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right, size: 20, color: Color(0xFFCBD5E1)),
-                      ],
-                    ),
-                  );
-                },
-              ),
-
-              const Spacer(),
-
-              // Reject and Approve buttons
-              Row(
-                children: [
+        builder: (context, items, _) => ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, i) {
+            final d = items[i];
+            return KivoraCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(Icons.description_outlined, color: KivoraColors.primary),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: SizedBox(
-                      height: 52,
+                    child: Text(_typeLabels[d.documentType] ?? d.documentType,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  KivoraStatusPill(status: d.reviewStatus),
+                ]),
+                const SizedBox(height: 4),
+                Text('Uploaded ${kFormatDateTime(d.createdAt)}',
+                    style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+                if (d.rejectionReason != null && d.rejectionReason!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('Note: ${d.rejectionReason}', style: const TextStyle(fontSize: 13)),
+                  ),
+                const SizedBox(height: 10),
+                if (d.signedUrl != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      d.signedUrl!,
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => SizedBox(
+                        height: 60,
+                        child: Center(child: Text(tr('Preview unavailable (the file may not be an image).'))),
+                      ),
+                    ),
+                  )
+                else
+                  Text(tr('Preview unavailable.'), style: TextStyle(color: KivoraColors.textMuted)),
+                if (d.reviewStatus == 'pending_review') ...[
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(
                       child: OutlinedButton(
-                        onPressed: () => _handleDecision('Rejected'),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFFEF4444)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: const Text('Reject', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFFEF4444))),
+                        style: OutlinedButton.styleFrom(foregroundColor: KivoraColors.error),
+                        onPressed: () => _review(d, 'rejected'),
+                        child: Text(tr('Reject')),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: () => _handleDecision('Approved'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0D9488),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        child: const Text('Approve', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _review(d, 'needs_resubmission'),
+                        child: Text(tr('Re-upload')),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: KivoraColors.primary),
+                        onPressed: () => _review(d, 'reviewed'),
+                        child: Text(tr('Approve')),
+                      ),
+                    ),
+                  ]),
                 ],
-              ),
-            ],
-          ),
+              ]),
+            );
+          },
         ),
       ),
     );

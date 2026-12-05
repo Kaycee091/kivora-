@@ -1,6 +1,10 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/branch_profile_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
 class BranchInfoScreen extends StatefulWidget {
   final String? branchId;
@@ -60,15 +64,35 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
     }
   }
 
+  /// Only admins of this branch can edit; members see the details read-only.
+  bool get _canEdit {
+    final b = _branch;
+    return b != null && KivoraService().isManagerOrAdmin && b.id == KivoraService().currentBranchId;
+  }
+
+  Future<void> _edit() async {
+    final b = _branch!;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _BranchInfoEditor(branch: b),
+    );
+    if (saved == true && mounted) {
+      showKivoraSnack(context, 'Branch information saved.');
+      await _loadBranchDetails();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -77,11 +101,20 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
             }
           },
         ),
-        title: const Text(
-          'Branch Information',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Branch Information'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
+        actions: [
+          if (_canEdit)
+            IconButton(
+              key: const Key('branch-info-edit'),
+              tooltip: 'Edit branch information',
+              icon: Icon(Icons.edit_outlined, color: KivoraColors.primary),
+              onPressed: _edit,
+            ),
+        ],
       ),
       body: _buildBody(),
     );
@@ -89,8 +122,8 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF0D9488)),
+      return Center(
+        child: CircularProgressIndicator(color: KivoraColors.primary),
       );
     }
 
@@ -105,28 +138,28 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: KivoraColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Icon(Icons.domain_disabled_outlined, size: 40, color: Color(0xFF94A3B8)),
+                child: Icon(Icons.domain_disabled_outlined, size: 40, color: KivoraColors.textMuted),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'No Branch Information Found',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('No Branch Information Found'),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              const Text(
-                'No branch details are currently associated with this account or workspace.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+              Text(
+                tr('No branch details are currently associated with this account or workspace.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.4),
                 textAlign: TextAlign.center,
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 12),
                 Text(
                   _errorMessage!,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
+                  style: TextStyle(fontSize: 12, color: KivoraColors.error),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -134,12 +167,12 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
               ElevatedButton.icon(
                 onPressed: () => context.go('/branch/gateway'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
+                  backgroundColor: KivoraColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
                 icon: const Icon(Icons.arrow_back, size: 18, color: Colors.white),
-                label: const Text('Go to Branch Gateway', style: TextStyle(color: Colors.white)),
+                label: Text(tr('Go to Branch Gateway'), style: TextStyle(color: Colors.white)),
               ),
             ],
           ),
@@ -162,9 +195,9 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: KivoraColors.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: KivoraColors.border),
             ),
             child: Column(
               children: [
@@ -172,27 +205,27 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDFA),
+                    color: KivoraColors.primarySubtle,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Icon(Icons.apartment, size: 48, color: Color(0xFF0D9488)),
+                  child: Icon(Icons.apartment, size: 48, color: KivoraColors.primary),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   branch.name,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.location_on, size: 14, color: Color(0xFF0D9488)),
+                    Icon(Icons.location_on, size: 14, color: KivoraColors.primary),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         addressText,
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -202,12 +235,12 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: KivoraColors.successSurface,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     orgTypeText,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: KivoraColors.success),
                   ),
                 ),
               ],
@@ -221,29 +254,33 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: KivoraColors.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: KivoraColors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Branch Details',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                Text(
+                  tr('Branch Details'),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 ),
                 const SizedBox(height: 16),
                 _buildItem(Icons.business_outlined, 'Branch Name', branch.name),
-                const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                if (branch.description.trim().isNotEmpty) ...[
+                  Divider(height: 24, color: KivoraColors.surfaceMuted),
+                  _buildItem(Icons.info_outline, 'About', branch.description),
+                ],
+                Divider(height: 24, color: KivoraColors.surfaceMuted),
                 _buildItem(Icons.category_outlined, 'Organization Type', orgTypeText),
-                const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                Divider(height: 24, color: KivoraColors.surfaceMuted),
                 _buildItem(Icons.place_outlined, 'Location / Address', addressText),
-                const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                Divider(height: 24, color: KivoraColors.surfaceMuted),
                 _buildItem(Icons.phone_outlined, 'Contact Phone', phoneText),
-                const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                Divider(height: 24, color: KivoraColors.surfaceMuted),
                 _buildItem(Icons.email_outlined, 'Contact Email', emailText),
                 if (branch.inviteCode.isNotEmpty) ...[
-                  const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                  Divider(height: 24, color: KivoraColors.surfaceMuted),
                   _buildItem(Icons.qr_code, 'Invite Code', branch.inviteCode),
                 ],
               ],
@@ -258,17 +295,17 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: const Color(0xFF0D9488)),
+        Icon(icon, size: 20, color: KivoraColors.primary),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+              Text(label, style: TextStyle(fontSize: 11, color: KivoraColors.textMuted)),
               const SizedBox(height: 2),
               Text(
                 value,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
             ],
           ),
@@ -276,4 +313,108 @@ class _BranchInfoScreenState extends State<BranchInfoScreen> {
       ],
     );
   }
+}
+
+class _BranchInfoEditor extends StatefulWidget {
+  final BranchModel branch;
+  const _BranchInfoEditor({required this.branch});
+  @override
+  State<_BranchInfoEditor> createState() => _BranchInfoEditorState();
+}
+
+class _BranchInfoEditorState extends State<_BranchInfoEditor> {
+  late final _name = TextEditingController(text: widget.branch.name);
+  late final _description = TextEditingController(text: widget.branch.description);
+  late final _address = TextEditingController(text: widget.branch.address);
+  late final _phone = TextEditingController(text: widget.branch.contactPhone);
+  late final _email = TextEditingController(text: widget.branch.contactEmail);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _description, _address, _phone, _email]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final email = _email.text.trim();
+    if (_name.text.trim().isEmpty) {
+      setState(() => _error = 'The branch name cannot be empty.');
+      return;
+    }
+    if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      setState(() => _error = 'Enter a valid contact email, or leave it empty.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await BranchProfileService().update(widget.branch.id, {
+        'name': _name.text.trim(),
+        'description': _description.text.trim(),
+        'address': _address.text.trim(),
+        'contact_phone': _phone.text.trim(),
+        'contact_email': email,
+      });
+      await KivoraService().fetchBranch(widget.branch.id);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = kErrorText(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('Edit branch information'),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            const SizedBox(height: 12),
+            TextField(
+                key: const Key('branch-name'),
+                controller: _name,
+                maxLength: 120,
+                decoration: const InputDecoration(labelText: 'Branch name')),
+            TextField(
+                controller: _description,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 1000,
+                decoration: const InputDecoration(labelText: 'About this branch', alignLabelWithHint: true)),
+            TextField(
+                controller: _address,
+                maxLines: 2,
+                maxLength: 300,
+                decoration: const InputDecoration(labelText: 'Location / address')),
+            TextField(
+                controller: _phone,
+                maxLength: 40,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Contact phone')),
+            TextField(
+                controller: _email,
+                maxLength: 120,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Contact email')),
+            if (_error != null) Text(_error!, style: TextStyle(color: KivoraColors.error)),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('branch-info-save'),
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(tr('Save')),
+            ),
+          ]),
+        ),
+      );
 }

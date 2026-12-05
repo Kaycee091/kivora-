@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "222340522000",
+    "project_id": "kivora-afd3f",
+    "storage_bucket": "kivora-afd3f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:222340522000:android:c08fae2a1b08e4170e2a95",
+        "android_client_info": {
+          "package_name": "com.kivora.kivora_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChzNeG9zTHmEK7FQXwc_w_1G-rO_7vcDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,292 +1,166 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/announcement_card.dart';
+import '../../../core/widgets/kivora_components.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Manager: compose an announcement for the branch and see recent ones.
+/// Publishing inserts into `announcements`; a database trigger sends each
+/// targeted member an in-app notification.
 class SendAnnouncementScreen extends StatefulWidget {
-  const SendAnnouncementScreen({super.key});
+  /// Pre-selected audience ('all', 'member' or 'manager').
+  final String? audience;
+  const SendAnnouncementScreen({super.key, this.audience});
 
   @override
   State<SendAnnouncementScreen> createState() => _SendAnnouncementScreenState();
 }
 
 class _SendAnnouncementScreenState extends State<SendAnnouncementScreen> {
-  bool _isLoading = false;
-  final List<Map<String, String>> _announcements = [];
-
-  final List<Map<String, String>> _demoAnnouncements = [
-    {
-      'sender': 'Admin',
-      'scope': 'All Members • Apr 16, 2025',
-      'message': 'Staff meeting at 10 AM tomorrow.',
-    },
-    {
-      'sender': 'Branch Manager',
-      'scope': 'All Members • Apr 15, 2025',
-      'message': 'Please remember to submit your weekly reports.',
-    },
-    {
-      'sender': 'Admin',
-      'scope': 'Students • Apr 14, 2025',
-      'message': 'No classes on Friday.',
-    },
-  ];
+  final _data = BranchDataService();
+  final _title = TextEditingController();
+  final _message = TextEditingController();
+  late String _audience = kAnnouncementAudiences.containsKey(widget.audience) ? widget.audience! : 'all';
+  String _category = 'general';
+  String? _icon;
+  bool _sending = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (AuthService().isDemoMode) {
-      _announcements.addAll(_demoAnnouncements);
-    } else {
-      _loadLiveAnnouncements();
-    }
+  void dispose() {
+    _title.dispose();
+    _message.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadLiveAnnouncements() async {
+  Future<void> _publish() async {
     final branchId = KivoraService().currentBranchId;
-    if (branchId == null) return;
-
-    setState(() => _isLoading = true);
-    try {
-      final client = Supabase.instance.client;
-      final res = await client
-          .from('announcements')
-          .select('id, title, content, created_at, target_role, profiles(full_name)')
-          .eq('branch_id', branchId)
-          .order('created_at', ascending: false);
-
-      final list = (res as List).map((row) {
-        final profile = row['profiles'] as Map<String, dynamic>?;
-        final sender = profile?['full_name'] as String? ?? 'Branch Manager';
-        final role = row['target_role'] ?? 'all';
-        final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
-        final dateStr = createdAt != null
-            ? '${createdAt.year}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')}'
-            : 'Recent';
-
-        return {
-          'id': row['id']?.toString() ?? '',
-          'sender': sender,
-          'scope': '$role • $dateStr',
-          'message': row['content']?.toString() ?? (row['title']?.toString() ?? ''),
-        };
-      }).toList();
-
-      if (mounted) {
-        setState(() {
-          _announcements.clear();
-          _announcements.addAll(list);
-        });
-      }
-    } catch (e) {
-      debugPrint('[Kivora] Error loading announcements: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+    if (branchId == null) {
+      showKivoraSnack(context, 'Select a branch first.', error: true);
+      return;
     }
-  }
-
-  void _showNewAnnouncementDialog() {
-    final titleCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New Announcement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        content: TextField(
-          controller: titleCtrl,
-          maxLines: 3,
-          decoration: InputDecoration(
-            hintText: 'Enter announcement text...',
-            hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final text = titleCtrl.text.trim();
-              if (text.isEmpty) return;
-
-              Navigator.pop(ctx);
-
-              if (AuthService().isLiveMode) {
-                final branchId = KivoraService().currentBranchId;
-                final userId = AuthService().currentUserId;
-                if (branchId != null && userId != null) {
-                  try {
-                    await Supabase.instance.client.from('announcements').insert({
-                      'branch_id': branchId,
-                      'author_id': userId,
-                      'title': 'Branch Notice',
-                      'content': text,
-                      'target_role': 'all',
-                    });
-                    await _loadLiveAnnouncements();
-                  } catch (e) {
-                    debugPrint('Error broadcasting announcement: $e');
-                  }
-                }
-              } else {
-                setState(() {
-                  _announcements.insert(0, {
-                    'sender': 'Branch Manager',
-                    'scope': 'All Members • Today',
-                    'message': text,
-                  });
-                });
-              }
-
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Announcement broadcasted.')),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488)),
-            child: const Text('Broadcast', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+    setState(() => _sending = true);
+    try {
+      await _data.postAnnouncement(
+          branchId: branchId,
+          title: _title.text,
+          content: _message.text,
+          targetRole: _audience,
+          category: _category,
+          icon: _icon);
+      if (!mounted) return;
+      _title.clear();
+      _message.clear();
+      setState(() => _icon = null);
+      FocusScope.of(context).unfocus();
+      showKivoraSnack(context, 'Announcement published to ${audienceLabel(_audience).toLowerCase()}.');
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final branchId = KivoraService().currentBranchId;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Announcements',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          children: [
-            // New Announcement Button
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _showNewAnnouncementDialog,
-                icon: const Icon(Icons.campaign, color: Colors.white, size: 20),
-                label: const Text(
-                  'New Announcement',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-              ),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Announcements',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        KivoraCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('New announcement'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _title,
+              maxLength: 120,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
             ),
-
-            const SizedBox(height: 24),
-
-            if (_isLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32.0),
-                  child: CircularProgressIndicator(color: Color(0xFF0D9488)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _message,
+              minLines: 3,
+              maxLines: 8,
+              maxLength: 2000,
+              decoration:
+                  const InputDecoration(labelText: 'Message', alignLabelWithHint: true, border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            Text(tr('Category'), style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final c in kAnnouncementCategories)
+                ChoiceChip(
+                  avatar: Icon(c.icon, size: 16, color: c.color()),
+                  label: Text(c.label),
+                  selected: _category == c.key,
+                  onSelected: (_) => setState(() => _category = c.key),
                 ),
-              )
-            else if (_announcements.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(32),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: const [
-                    Icon(Icons.campaign_outlined, size: 48, color: Color(0xFF94A3B8)),
-                    SizedBox(height: 12),
-                    Text(
-                      'No announcements yet',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Broadcast an announcement to your branch members above.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              )
-            else
-              // Announcements feed
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _announcements.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final a = _announcements[index];
-                  final sender = a['sender'] ?? 'Admin';
-                  return Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: const Color(0xFFE0F2F1),
-                          child: Text(
-                            sender.isNotEmpty ? sender[0].toUpperCase() : 'A',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                sender,
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                a['scope'] ?? '',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                a['message'] ?? '',
-                                style: const TextStyle(fontSize: 13, color: Color(0xFF334155), height: 1.3),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+            ]),
+            const SizedBox(height: 12),
+            Text(tr('Icon (optional)'), style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              ChoiceChip(
+                label: Text(tr('Category icon')),
+                selected: _icon == null,
+                onSelected: (_) => setState(() => _icon = null),
               ),
-          ],
+              for (final e in kAnnouncementEmoji)
+                ChoiceChip(
+                  label: Text(e, style: const TextStyle(fontSize: 18)),
+                  selected: _icon == e,
+                  onSelected: (_) => setState(() => _icon = e),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            Text(tr('Audience'), style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final e in kAnnouncementAudiences.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: _audience == e.key,
+                  onSelected: (_) => setState(() => _audience = e.key),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            KivoraButton(
+              text: 'Publish',
+              isLoading: _sending,
+              onPressed: _sending || branchId == null ? null : _publish,
+            ),
+          ]),
         ),
-      ),
+        const SizedBox(height: 24),
+        Text(tr('Recent announcements'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        if (branchId == null)
+          const KivoraEmptyView(icon: Icons.apartment_outlined, title: 'No branch selected')
+        else
+          KivoraAsyncList<AnnouncementItem>(
+            load: () => _data.fetchAnnouncements(branchId),
+            refreshOn: _data,
+            empty: const KivoraEmptyView(
+              icon: Icons.campaign_outlined,
+              title: 'No announcements yet',
+              message: 'Announcements you publish appear here and in members\' notifications.',
+            ),
+            builder: (context, items, _) => Column(children: [
+              for (final a in items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AnnouncementCard(item: a, onDelete: () => deleteAnnouncementWithConfirm(context, a)),
+                ),
+            ]),
+          ),
+      ]),
     );
   }
 }

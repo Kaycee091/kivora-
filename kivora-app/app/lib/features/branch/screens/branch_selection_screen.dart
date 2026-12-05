@@ -1,6 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class BranchSelectionScreen extends StatefulWidget {
   const BranchSelectionScreen({super.key});
@@ -92,17 +94,17 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.canPop() ? context.pop() : context.go('/branch/gateway'),
         ),
-        title: const Text(
-          'Join an Existing Branch',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Join an Existing Branch'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -113,21 +115,21 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 12),
-              const Text(
-                'Enter Branch Invitation Code',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Enter Branch Invitation Code'),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Enter the unique invitation code provided by your branch manager or administrator.',
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
+              Text(
+                tr('Enter the unique invitation code provided by your branch manager or administrator.'),
+                style: TextStyle(fontSize: 14, color: KivoraColors.textMuted, height: 1.4),
               ),
               const SizedBox(height: 32),
 
               // Invitation Code Input Field
-              const Text(
-                'Invitation Code *',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+              Text(
+                tr('Invitation Code *'),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -135,18 +137,18 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
                 autofocus: true,
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
-                  hintText: 'e.g. WEST-2026',
-                  prefixIcon: const Icon(Icons.vpn_key_outlined, color: Color(0xFF0D9488)),
+                  hintText: 'e.g. ABCD-1234',
+                  prefixIcon: Icon(Icons.vpn_key_outlined, color: KivoraColors.primary),
                   errorText: _errorMessage,
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
+                  fillColor: KivoraColors.background,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                    borderSide: BorderSide(color: KivoraColors.borderStrong),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF0D9488), width: 2),
+                    borderSide: BorderSide(color: KivoraColors.primary, width: 2),
                   ),
                 ),
                 onChanged: (_) {
@@ -165,7 +167,7 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
                 child: ElevatedButton(
                   onPressed: _isValidating ? null : _handleValidateAndContinue,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
@@ -175,8 +177,8 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
                           height: 22,
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                         )
-                      : const Text(
-                          'Continue',
+                      : Text(
+                          tr('Continue'),
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
                 ),

@@ -1,174 +1,145 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
-class AttendanceOverviewScreen extends StatelessWidget {
+/// Manager: today's attendance for the branch at a glance.
+class AttendanceOverviewScreen extends StatefulWidget {
   const AttendanceOverviewScreen({super.key});
 
   @override
+  State<AttendanceOverviewScreen> createState() => _AttendanceOverviewScreenState();
+}
+
+class _AttendanceOverviewScreenState extends State<AttendanceOverviewScreen> {
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+  Future<BranchStats>? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    final b = KivoraService().currentBranchId;
+    if (b == null) return;
+    _stats = BranchDataService().fetchBranchStats(b, from: _day, to: _day.add(const Duration(days: 1)));
+  }
+
+  void _shift(int days) => setState(() {
+        _day = _day.add(Duration(days: days));
+        _load();
+      });
+
+  @override
   Widget build(BuildContext context) {
-    final kivora = KivoraService();
-    final activeBranchId = kivora.currentBranchId;
-    final branchRecords = kivora.attendanceRecords.where((r) => activeBranchId == null || r.branchId == activeBranchId).toList();
-    final now = DateTime.now();
-    final todayRecords = branchRecords.where((r) => r.signInTime.year == now.year && r.signInTime.month == now.month && r.signInTime.day == now.day).toList();
-    final presentCount = todayRecords.length;
-    final totalMembers = kivora.members.where((m) => activeBranchId == null || m.branchId == activeBranchId).length;
-    final absentCount = (totalMembers - presentCount).clamp(0, totalMembers);
-    final lateCount = todayRecords.where((r) => r.signInTime.hour > 9).length;
-    final double attendancePct = totalMembers > 0 ? (presentCount / totalMembers).clamp(0.0, 1.0) : 0.0;
-    final String pctStr = '${(attendancePct * 100).toStringAsFixed(0)}%';
-    final todayStr = DateFormat('MMM d, yyyy').format(now);
-
+    final isToday = DateUtils.isSameDay(_day, DateTime.now());
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Attendance Overview',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Date picker
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(todayStr, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                  const Icon(Icons.calendar_month, color: Color(0xFF0D9488), size: 20),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Attendance Gauge Card
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    height: 100,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 100,
-                          height: 100,
-                          child: CircularProgressIndicator(
-                            value: attendancePct > 0 ? attendancePct : 0.001,
-                            strokeWidth: 10,
-                            backgroundColor: const Color(0xFFE2E8F0),
-                            color: const Color(0xFF0D9488),
-                          ),
-                        ),
-                        Text(pctStr, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 24),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Attendance Overview',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard')),
+      body: _stats == null
+          ? const KivoraEmptyView(icon: Icons.apartment_outlined, title: 'No branch selected')
+          : RefreshIndicator(
+              onRefresh: () async {
+                setState(_load);
+                await _stats;
+              },
+              child: ListView(padding: const EdgeInsets.all(20), children: [
+                Row(children: [
+                  IconButton(
+                      tooltip: 'Previous day', onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_left)),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildStat(presentCount.toString(), 'Present', const Color(0xFF10B981)),
-                        const SizedBox(height: 8),
-                        _buildStat(lateCount.toString(), 'Late', const Color(0xFFF59E0B)),
-                        const SizedBox(height: 8),
-                        _buildStat(absentCount.toString(), 'Absent', const Color(0xFFEF4444)),
-                      ],
-                    ),
+                    child: Text(isToday ? 'Today, ${kFormatDate(_day)}' : kFormatDate(_day),
+                        textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
                   ),
-                ],
-              ),
+                  IconButton(
+                    tooltip: 'Next day',
+                    onPressed: isToday ? null : () => _shift(1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                FutureBuilder<BranchStats>(
+                  future: _stats,
+                  builder: (context, snap) {
+                    if (snap.connectionState != ConnectionState.done) {
+                      return const Padding(padding: EdgeInsets.all(40), child: KivoraLoadingView());
+                    }
+                    if (snap.hasError) {
+                      return KivoraErrorView(message: kErrorText(snap.error!), onRetry: () => setState(_load));
+                    }
+                    final s = snap.data!;
+                    final notIn = (s.activeMembers - s.uniqueAttendees).clamp(0, s.activeMembers);
+                    final rate = s.participationRate ?? 0;
+                    return Column(children: [
+                      KivoraCard(
+                        child: Column(children: [
+                          Text('${(rate * 100).round()}%',
+                              style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: KivoraColors.primary)),
+                          Text('${s.uniqueAttendees} of ${s.activeMembers} active members checked in',
+                              style: TextStyle(color: KivoraColors.textSecondary)),
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: rate,
+                              minHeight: 10,
+                              backgroundColor: KivoraColors.primarySubtle,
+                              color: KivoraColors.primary,
+                            ),
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        _stat('${s.present}', 'On time', KivoraColors.success),
+                        const SizedBox(width: 10),
+                        _stat('${s.late}', 'Late', KivoraColors.warning),
+                        const SizedBox(width: 10),
+                        _stat('$notIn', 'Not checked in', KivoraColors.error),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        _stat('${s.needsReview}', 'Needs review', KivoraColors.warning),
+                        const SizedBox(width: 10),
+                        _stat('${s.sessions}', 'Sessions', KivoraColors.textPrimary),
+                        const SizedBox(width: 10),
+                        _stat('${s.pendingCorrections}', 'Corrections', KivoraColors.textPrimary),
+                      ]),
+                    ]);
+                  },
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  onPressed: () => context.push('/manager/attendance/logs'),
+                  icon: const Icon(Icons.list_alt),
+                  label: Text(tr('View attendance logs')),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/manager/logs/verification'),
+                  icon: const Icon(Icons.verified_user_outlined),
+                  label: Text(tr('Verification logs')),
+                ),
+              ]),
             ),
-
-            const SizedBox(height: 28),
-
-            const Text(
-              'Active Members Breakdown',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-            ),
-            const SizedBox(height: 14),
-
-            // Progress by role
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _buildRoleBar('All Members', '$presentCount/$totalMembers', pctStr, attendancePct),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _buildStat(String count, String label, Color color) {
-    return Row(
-      children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Text(count, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-      ],
-    );
-  }
-
-  Widget _buildRoleBar(String role, String count, String pct, double progress) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(role, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-            Text('$count  $pct', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
-          ],
+  Widget _stat(String value, String label, Color color) => Expanded(
+        child: KivoraCard(
+          child: Column(children: [
+            Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
+            const SizedBox(height: 2),
+            Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: KivoraColors.textSecondary)),
+          ]),
         ),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 8,
-            backgroundColor: const Color(0xFFE2E8F0),
-            color: const Color(0xFF0D9488),
-          ),
-        ),
-      ],
-    );
-  }
+      );
 }

@@ -1,7 +1,14 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Edit the signed-in user's profile: photo, name, phone, ID number and class.
+/// The email address is the sign-in identity and is shown read-only.
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -10,212 +17,168 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _emailCtrl;
-  late final TextEditingController _phoneCtrl;
-  late final TextEditingController _studentIdCtrl;
-  String _department = 'Computer Science';
-  String _level = 'Year 2';
-  bool _isSaving = false;
+  final _profiles = ProfileService();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _idCode = TextEditingController();
+  final _className = TextEditingController();
+  Map<String, String> _errors = const {};
+  bool _loading = true;
+  String? _loadError;
+  bool _saving = false;
+  bool _uploading = false;
 
   @override
   void initState() {
     super.initState();
-    final svc = KivoraService();
-    _nameCtrl = TextEditingController(
-      text: svc.currentUserName.isNotEmpty ? svc.currentUserName : '',
-    );
-    _emailCtrl = TextEditingController(
-      text: svc.currentUserEmail.isNotEmpty ? svc.currentUserEmail : '',
-    );
-    _phoneCtrl = TextEditingController(text: '');
-    _studentIdCtrl = TextEditingController(text: '');
+    _load();
   }
 
-  void _handleSave() async {
-    setState(() => _isSaving = true);
-    final name = _nameCtrl.text.trim();
-    final phone = _phoneCtrl.text.trim();
-    final studentId = _studentIdCtrl.text.trim();
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _idCode.dispose();
+    _className.dispose();
+    super.dispose();
+  }
 
-    await KivoraService().updateUserProfile(
-      name: name.isNotEmpty ? name : 'Member',
-      phone: phone,
-      studentId: studentId,
-    );
-
-    if (mounted) {
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile details updated successfully.'),
-          backgroundColor: Color(0xFF0D9488),
-        ),
-      );
-      context.pop();
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final p = await _profiles.load();
+      _name.text = p.fullName;
+      _phone.text = p.phone;
+      _idCode.text = p.identifierCode;
+      _className.text = p.className;
+    } catch (e) {
+      _loadError = kErrorText(e);
     }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _back() => context.canPop()
+      ? context.pop()
+      : context.go(KivoraService().isManagerOrAdmin ? '/manager/settings' : '/member/profile');
+
+  Future<void> _pickPhoto() async {
+    final result = await FilePicker.pickFiles(type: FileType.image, withData: true);
+    final bytes = result?.files.firstOrNull?.bytes;
+    if (bytes == null || !mounted) return;
+    setState(() => _uploading = true);
+    try {
+      await _profiles.uploadAvatar(bytes);
+      if (mounted) showKivoraSnack(context, 'Profile photo updated.');
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+    if (mounted) setState(() => _uploading = false);
+  }
+
+  Future<void> _save() async {
+    final errors = ProfileService.validate(
+        fullName: _name.text, phone: _phone.text, identifierCode: _idCode.text, className: _className.text);
+    setState(() => _errors = errors);
+    if (errors.isNotEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await _profiles.save(
+          fullName: _name.text, phone: _phone.text, identifierCode: _idCode.text, className: _className.text);
+      if (!mounted) return;
+      showKivoraSnack(context, 'Profile saved.');
+      _back();
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+    if (mounted) setState(() => _saving = false);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Edit Profile',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Avatar with camera icon
-              Center(
-                child: Stack(
-                  children: [
-                    Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFFE0F2F1),
-                        border: Border.all(color: const Color(0xFF0D9488), width: 3),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, tr('Edit Profile'), onBack: _back),
+      body: _loading
+          ? const KivoraLoadingView()
+          : _loadError != null
+              ? KivoraErrorView(message: _loadError!, onRetry: _load)
+              : ListenableBuilder(
+                  listenable: _profiles,
+                  builder: (context, _) {
+                    final p = _profiles.profile;
+                    return ListView(padding: const EdgeInsets.all(24), children: [
+                      Center(
+                        child: Stack(children: [
+                          KivoraAvatar(name: p?.fullName ?? '', imageUrl: p?.avatarUrl, radius: 48),
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: Material(
+                              color: KivoraColors.primary,
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                tooltip: tr('Change photo'),
+                                onPressed: _uploading ? null : _pickPhoto,
+                                icon: _uploading
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                    : const Icon(Icons.camera_alt, color: Colors.white, size: 18),
+                              ),
+                            ),
+                          ),
+                        ]),
                       ),
-                      child: const Center(
-                        child: Icon(Icons.person, size: 54, color: Color(0xFF0D9488)),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: TextButton(onPressed: _uploading ? null : _pickPhoto, child: Text(tr('Change photo'))),
                       ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF0D9488),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.camera_alt, color: Colors.white, size: 15),
+                      const SizedBox(height: 12),
+                      _field(tr('Full Name'), _name, 'fullName', hints: const [AutofillHints.name]),
+                      _field(tr('Phone Number'), _phone, 'phone',
+                          keyboard: TextInputType.phone, hints: const [AutofillHints.telephoneNumber]),
+                      _field('Student / Staff ID number', _idCode, 'identifierCode'),
+                      _field(tr('Class'), _className, 'className',
+                          helper: 'For example: JSS 2B, Year 3, Evening group'),
+                      const SizedBox(height: 4),
+                      KivoraInfoRow(icon: Icons.email_outlined, label: tr('Email'), value: p?.email ?? ''),
+                      Text(tr('Your email is your sign-in address and cannot be changed here.'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+                      const SizedBox(height: 28),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
+                        onPressed: _saving ? null : _save,
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : Text(tr('Save Changes')),
                       ),
-                    ),
-                  ],
+                    ]);
+                  },
                 ),
-              ),
-              const SizedBox(height: 28),
-
-              _buildField('Full Name', _nameCtrl),
-              const SizedBox(height: 16),
-              _buildField('Email Address', _emailCtrl),
-              const SizedBox(height: 16),
-              _buildField('Phone Number', _phoneCtrl),
-              const SizedBox(height: 16),
-              _buildField('Student ID', _studentIdCtrl),
-              const SizedBox(height: 16),
-
-              // Department dropdown
-              const Text('Department', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _department,
-                    isExpanded: true,
-                    items: const [
-                      DropdownMenuItem(value: 'Computer Science', child: Text('Computer Science')),
-                      DropdownMenuItem(value: 'Mathematics', child: Text('Mathematics')),
-                      DropdownMenuItem(value: 'Physics', child: Text('Physics')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _department = val);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Level dropdown
-              const Text('Level', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _level,
-                    isExpanded: true,
-                    items: const [
-                      DropdownMenuItem(value: 'Year 1', child: Text('Year 1')),
-                      DropdownMenuItem(value: 'Year 2', child: Text('Year 2')),
-                      DropdownMenuItem(value: 'Year 3', child: Text('Year 3')),
-                      DropdownMenuItem(value: 'Year 4', child: Text('Year 4')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _level = val);
-                    },
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _isSaving ? null : _handleSave,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: _isSaving
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Text('Save Changes', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
-  Widget _buildField(String label, TextEditingController ctrl) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-        const SizedBox(height: 6),
-        TextField(
-          controller: ctrl,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: const Color(0xFFF8FAFC),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF0D9488), width: 2)),
-          ),
+  Widget _field(String label, TextEditingController c, String key,
+          {TextInputType? keyboard, List<String>? hints, String? helper}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: TextField(
+          controller: c,
+          keyboardType: keyboard,
+          autofillHints: hints,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) {
+            if (_errors.containsKey(key)) setState(() => _errors = Map.of(_errors)..remove(key));
+          },
+          decoration: InputDecoration(labelText: label, helperText: helper, errorText: _errors[key]),
         ),
-      ],
-    );
-  }
+      );
 }

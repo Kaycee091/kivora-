@@ -1,5 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/utils/support_contact.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class HelpAndPrivacyScreen extends StatelessWidget {
   const HelpAndPrivacyScreen({super.key});
@@ -7,17 +10,17 @@ class HelpAndPrivacyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/member/settings'),
         ),
-        title: const Text(
-          'Help & Privacy',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Help & Privacy'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -31,9 +34,9 @@ class HelpAndPrivacyScreen extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: KivoraColors.surface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: KivoraColors.border),
               ),
               child: Column(
                 children: [
@@ -41,7 +44,7 @@ class HelpAndPrivacyScreen extends StatelessWidget {
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0D9488),
+                      color: KivoraColors.primary,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Center(
@@ -52,25 +55,25 @@ class HelpAndPrivacyScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Kivora',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  Text(
+                    tr('Kivora'),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Every presence counts.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF0D9488), fontWeight: FontWeight.w600),
+                  Text(
+                    tr('Every presence counts.'),
+                    style: TextStyle(fontSize: 12, color: KivoraColors.primary, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: KivoraColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Text(
-                      'App Version v1.0.0',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
+                    child: Text(
+                      tr('App Version v1.0.0'),
+                      style: TextStyle(fontSize: 11, color: KivoraColors.textMuted, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -80,28 +83,36 @@ class HelpAndPrivacyScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Support section
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
-                'How can we help you?',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF94A3B8)),
+                tr('How can we help you?'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted),
               ),
             ),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: KivoraColors.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: KivoraColors.border),
               ),
               child: Column(
                 children: [
-                  _buildTile(Icons.help_outline, 'FAQs', 'Find answers to common questions'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.headset_mic_outlined, 'Contact Support', 'Chat with our support team'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.report_problem_outlined, 'Report a Problem', 'Send us a detailed report'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.feedback_outlined, 'Feedback', 'Share your thoughts'),
+                  _buildTile(Icons.help_outline, 'FAQs', 'Find answers to common questions',
+                      () => showInfoSheet(context, 'Frequently asked questions', kFaqs)),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(Icons.headset_mic_outlined, 'Contact Support', 'Email $kSupportEmail',
+                      () => openSupportEmail(context, subject: 'Kivora support request')),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(
+                      Icons.report_problem_outlined,
+                      'Report a Problem',
+                      'Send us a detailed report',
+                      () => openSupportEmail(context,
+                          subject: 'Problem report', body: 'What happened?\n\nWhat did you expect?\n')),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(Icons.feedback_outlined, 'Feedback', 'Share your thoughts',
+                      () => openSupportEmail(context, subject: 'Kivora feedback')),
                 ],
               ),
             ),
@@ -109,28 +120,32 @@ class HelpAndPrivacyScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Privacy section
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
-                'Your Privacy Matters',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF94A3B8)),
+                tr('Your Privacy Matters'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted),
               ),
             ),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: KivoraColors.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: KivoraColors.border),
               ),
               child: Column(
                 children: [
-                  _buildTile(Icons.privacy_tip_outlined, 'Data Usage', 'How we use your data'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.security_outlined, 'Permissions', 'Manage app permissions'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.cookie_outlined, 'Cookies', 'Manage cookie preferences'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildTile(Icons.hub_outlined, 'Third-party Services', 'Connected services'),
+                  _buildTile(Icons.privacy_tip_outlined, 'Data Usage', 'How we use your data',
+                      () => showInfoSheet(context, 'How Kivora uses your data', kDataUsage)),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(Icons.security_outlined, 'Permissions', 'Manage app permissions',
+                      () => context.push('/member/settings/permissions')),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(Icons.cookie_outlined, 'Cookies', 'Cookies and local storage',
+                      () => showInfoSheet(context, 'Cookies', kCookies)),
+                  Divider(height: 1, color: KivoraColors.surfaceMuted),
+                  _buildTile(Icons.hub_outlined, 'Third-party Services', 'Connected services',
+                      () => showInfoSheet(context, 'Third-party services', kThirdParties)),
                 ],
               ),
             ),
@@ -140,13 +155,13 @@ class HelpAndPrivacyScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTile(IconData icon, String title, String subtitle) {
+  Widget _buildTile(IconData icon, String title, String subtitle, VoidCallback onTap) {
     return ListTile(
-      leading: Icon(icon, color: const Color(0xFF0D9488), size: 20),
-      title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-      trailing: const Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1)),
-      onTap: () {},
+      leading: Icon(icon, color: KivoraColors.primary, size: 20),
+      title: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+      subtitle: Text(subtitle, style: TextStyle(fontSize: 11, color: KivoraColors.textMuted)),
+      trailing: Icon(Icons.chevron_right, size: 18, color: KivoraColors.borderStrong),
+      onTap: onTap,
     );
   }
 }

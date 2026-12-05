@@ -186,9 +186,7 @@ void main() {
       expect(find.text('Branch Created\nSuccessfully!'), findsOneWidget);
 
       // Exactly ONE new branch must be in KivoraService (not duplicated)
-      final userBranches = KivoraService().branches
-          .where((b) => b.name == branchName)
-          .toList();
+      final userBranches = KivoraService().branches.where((b) => b.name == branchName).toList();
       expect(userBranches.length, equals(1));
     },
   );
@@ -269,9 +267,7 @@ void main() {
       expect(find.text('Create Branch - Add Admin'), findsOneWidget);
 
       // No new branch should have been created
-      final kanoMatches = KivoraService().branches
-          .where((b) => b.name == 'Kano Regional Center')
-          .toList();
+      final kanoMatches = KivoraService().branches.where((b) => b.name == 'Kano Regional Center').toList();
       expect(kanoMatches, isEmpty);
     },
   );
@@ -423,4 +419,3 @@ void main() {
     },
   );
 }
-

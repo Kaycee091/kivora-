@@ -1,8 +1,12 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_data_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Member: every attendance correction they have requested, with its current
+/// status and the manager's note.
 class RequestsHistoryScreen extends StatefulWidget {
   const RequestsHistoryScreen({super.key});
 
@@ -10,406 +14,175 @@ class RequestsHistoryScreen extends StatefulWidget {
   State<RequestsHistoryScreen> createState() => _RequestsHistoryScreenState();
 }
 
+class _RequestEntry {
+  final String kind; // correction
+  final String id;
+  final String title;
+  final String subtitle;
+  final String status;
+  final String? note;
+  final String detail;
+  final DateTime createdAt;
+  const _RequestEntry({
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    this.note,
+    required this.detail,
+    required this.createdAt,
+  });
+}
+
 class _RequestsHistoryScreenState extends State<RequestsHistoryScreen> {
-  int _selectedTabIndex = 0; // 0: All, 1: Leave, 2: Correction, 3: Other
-  bool _isLoading = false;
-  String? _errorMessage;
+  int _tab = 0;
+  final _data = BranchDataService();
 
-  List<Map<String, dynamic>> _requests = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadUserRequests();
-  }
-
-  Future<void> _loadUserRequests() async {
-    final userId = AuthService().currentUserId;
-    if (userId == null) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'No active user session. Please sign in to view request history.';
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final client = Supabase.instance.client;
-      final List<Map<String, dynamic>> items = [];
-
-      // 1. Leave Requests
-      try {
-        final leaveRes = await client
-            .from('leave_requests')
-            .select('id, leave_type, reason, status, start_date, end_date, created_at')
-            .eq('user_id', userId)
-            .order('created_at', ascending: false);
-
-        for (final row in (leaveRes as List)) {
-          final status = (row['status']?.toString() ?? 'pending').toLowerCase();
-          final typeRaw = row['leave_type']?.toString() ?? 'annual';
-          final title = _formatLeaveTitle(typeRaw);
-          final start = DateTime.tryParse(row['start_date']?.toString() ?? '');
-          final end = DateTime.tryParse(row['end_date']?.toString() ?? '');
-          final dates = _formatDateRange(start, end);
-          final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now();
-
-          items.add({
-            'id': row['id']?.toString() ?? '',
-            'title': title,
-            'dates': dates,
-            'status': _capitalize(status),
-            'type': 'leave',
-            'icon': _getLeaveIcon(typeRaw),
-            'color': _getStatusColor(status),
-            'createdAt': createdAt,
-          });
-        }
-      } catch (e) {
-        debugPrint('[Kivora] Error loading user leave requests: $e');
-      }
-
-      // 2. Correction Requests
-      try {
-        final corrRes = await client
-            .from('correction_requests')
-            .select('id, reason, status, created_at')
-            .eq('user_id', userId)
-            .order('created_at', ascending: false);
-
-        for (final row in (corrRes as List)) {
-          final status = (row['status']?.toString() ?? 'pending').toLowerCase();
-          final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now();
-          final dateStr = _formatSingleDate(createdAt);
-
-          items.add({
-            'id': row['id']?.toString() ?? '',
-            'title': 'Attendance Correction',
-            'dates': dateStr,
-            'status': _capitalize(status),
-            'type': 'correction',
-            'icon': Icons.edit_calendar_outlined,
-            'color': _getStatusColor(status),
-            'createdAt': createdAt,
-          });
-        }
-      } catch (e) {
-        debugPrint('[Kivora] Error loading user correction requests: $e');
-      }
-
-      // 3. Transfer Requests
-      try {
-        final transRes = await client
-            .from('transfer_requests')
-            .select('id, reason, status, created_at')
-            .eq('user_id', userId)
-            .order('created_at', ascending: false);
-
-        for (final row in (transRes as List)) {
-          final status = (row['status']?.toString() ?? 'pending').toLowerCase();
-          final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now();
-          final dateStr = _formatSingleDate(createdAt);
-
-          items.add({
-            'id': row['id']?.toString() ?? '',
-            'title': 'Branch Transfer',
-            'dates': dateStr,
-            'status': _capitalize(status),
-            'type': 'other',
-            'icon': Icons.swap_horiz_outlined,
-            'color': _getStatusColor(status),
-            'createdAt': createdAt,
-          });
-        }
-      } catch (e) {
-        debugPrint('[Kivora] Error loading user transfer requests: $e');
-      }
-
-      items.sort((a, b) => (b['createdAt'] as DateTime).compareTo(a['createdAt'] as DateTime));
-
-      if (mounted) {
-        setState(() {
-          _requests = items;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      debugPrint('[Kivora] Error loading all user requests: $e');
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = 'Could not load requests: $e';
-        });
-      }
-    }
-  }
-
-  String _formatLeaveTitle(String raw) {
-    switch (raw.toLowerCase()) {
-      case 'annual':
-        return 'Annual Leave';
-      case 'sick':
-        return 'Sick Leave';
-      case 'casual':
-        return 'Casual Leave';
-      case 'early_departure':
-        return 'Early Departure';
-      default:
-        return 'Personal Leave';
-    }
-  }
-
-  IconData _getLeaveIcon(String raw) {
-    switch (raw.toLowerCase()) {
-      case 'sick':
-        return Icons.medical_services_outlined;
-      case 'casual':
-        return Icons.event_busy_outlined;
-      default:
-        return Icons.calendar_today_outlined;
-    }
-  }
-
-  Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'approved':
-      case 'completed':
-        return const Color(0xFF10B981);
-      case 'rejected':
-        return const Color(0xFFEF4444);
-      default:
-        return const Color(0xFFF59E0B);
-    }
-  }
-
-  String _capitalize(String s) {
-    if (s.isEmpty) return s;
-    return s[0].toUpperCase() + s.substring(1).toLowerCase();
-  }
-
-  String _formatSingleDate(DateTime dt) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
-  }
-
-  String _formatDateRange(DateTime? start, DateTime? end) {
-    if (start == null) return 'Recent';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final startStr = '${months[start.month - 1]} ${start.day}';
-    if (end == null || (start.year == end.year && start.month == end.month && start.day == end.day)) {
-      return '$startStr, ${start.year}';
-    }
-    final endStr = '${months[end.month - 1]} ${end.day}, ${end.year}';
-    return '$startStr – $endStr';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final filtered = _requests.where((r) {
-      if (_selectedTabIndex == 1) return r['type'] == 'leave';
-      if (_selectedTabIndex == 2) return r['type'] == 'correction';
-      if (_selectedTabIndex == 3) return r['type'] == 'other';
-      return true;
-    }).toList();
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
+  Future<List<_RequestEntry>> _load() async {
+    final corrections = await _data.fetchMyCorrections();
+    final entries = <_RequestEntry>[
+      for (final c in corrections)
+        _RequestEntry(
+          kind: 'correction',
+          id: c.id,
+          title: 'Attendance Correction',
+          subtitle: [
+            if (c.originalCheckIn != null) kFormatShortDate(c.originalCheckIn!),
+            if (c.proposedCheckIn != null) 'in → ${kFormatTime(c.proposedCheckIn!)}',
+            if (c.proposedCheckOut != null) 'out → ${kFormatTime(c.proposedCheckOut!)}',
+          ].join(' · '),
+          status: c.status,
+          note: c.decisionReason,
+          detail: c.reason,
+          createdAt: c.createdAt,
         ),
-        title: const Text(
-          'Request History',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: Column(
-        children: [
-          // Filter Tabs
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            child: Row(
-              children: [
-                _buildTab('All', 0),
-                const SizedBox(width: 8),
-                _buildTab('Leave', 1),
-                const SizedBox(width: 8),
-                _buildTab('Correction', 2),
-                const SizedBox(width: 8),
-                _buildTab('Other', 3),
+    ];
+    entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return entries;
+  }
+
+  bool _visible(_RequestEntry e) => switch (_tab) {
+        1 => e.status == 'pending',
+        2 => e.status != 'pending',
+        _ => true,
+      };
+
+  void _showDetails(_RequestEntry e) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: KivoraColors.surface,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text(e.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+                KivoraStatusPill(status: e.status),
+              ]),
+              const SizedBox(height: 4),
+              Text(e.subtitle, style: TextStyle(color: KivoraColors.textSecondary)),
+              const SizedBox(height: 16),
+              Text(tr('Your reason'), style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(e.detail.isEmpty ? '—' : e.detail),
+              if (e.note != null && e.note!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(tr('Manager note'), style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(e.note!),
               ],
-            ),
+              const SizedBox(height: 12),
+              Text('Submitted ${kFormatDateTime(e.createdAt)}',
+                  style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+            ],
           ),
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
-
-          // Body
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF0D9488)))
-                : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.cloud_off, size: 48, color: Color(0xFFEF4444)),
-                              const SizedBox(height: 12),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton.icon(
-                                onPressed: _loadUserRequests,
-                                icon: const Icon(Icons.refresh, size: 16),
-                                label: const Text('Retry Connection'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadUserRequests,
-                        color: const Color(0xFF0D9488),
-                        child: filtered.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                children: const [
-                                  SizedBox(height: 120),
-                                  Center(
-                                    child: Column(
-                                      children: [
-                                        Icon(Icons.inbox_outlined, size: 48, color: Color(0xFF94A3B8)),
-                                        SizedBox(height: 12),
-                                        Text(
-                                          'No requests found',
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                                        ),
-                                        SizedBox(height: 6),
-                                        Text(
-                                          'Your leave, correction, and transfer petitions will appear here.',
-                                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.all(20),
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                                itemBuilder: (context, index) {
-                                  final item = filtered[index];
-                                  final isApproved = item['status'] == 'Approved' || item['status'] == 'Completed';
-                                  final isPending = item['status'] == 'Pending';
-
-                                  return Container(
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            color: (item['color'] as Color).withOpacity(0.12),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(item['icon'] as IconData, color: item['color'] as Color, size: 22),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                item['title'] as String,
-                                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                item['dates'] as String,
-                                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: isApproved
-                                                ? const Color(0xFFECFDF5)
-                                                : isPending
-                                                    ? const Color(0xFFFEF3C7)
-                                                    : const Color(0xFFFEE2E2),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: Text(
-                                            item['status'] as String,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: isApproved
-                                                  ? const Color(0xFF059669)
-                                                  : isPending
-                                                      ? const Color(0xFFD97706)
-                                                      : const Color(0xFFDC2626),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        const Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1)),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildTab(String title, int index) {
-    final isSelected = _selectedTabIndex == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTabIndex = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: isSelected ? Colors.white : const Color(0xFF64748B),
+  void _newRequest() => context.push('/member/requests/correction/new');
+
+  IconData _icon(String kind) => Icons.edit_calendar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Request History',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/home')),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: KivoraColors.primary,
+        foregroundColor: Colors.white,
+        onPressed: _newRequest,
+        icon: const Icon(Icons.add),
+        label: Text(tr('Request correction')),
+      ),
+      body: Column(
+        children: [
+          KivoraFilterBar(
+            labels: const ['All', 'Pending', 'Decided'],
+            selected: _tab,
+            onSelected: (i) => setState(() => _tab = i),
           ),
-        ),
+          Expanded(
+            child: KivoraAsyncList<_RequestEntry>(
+              load: _load,
+              refreshOn: _data,
+              empty: const KivoraEmptyView(
+                icon: Icons.inbox_outlined,
+                title: 'No requests found',
+                message: 'Attendance corrections you request will appear here.',
+              ),
+              builder: (context, items, reload) {
+                final visible = items.where(_visible).toList();
+                if (visible.isEmpty) {
+                  return ListView(children: const [
+                    SizedBox(height: 120),
+                    KivoraEmptyView(icon: Icons.filter_alt_off, title: 'Nothing in this category'),
+                  ]);
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  itemCount: visible.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final e = visible[i];
+                    return KivoraCard(
+                      onTap: () => _showDetails(e),
+                      child: Row(children: [
+                        CircleAvatar(
+                          backgroundColor: KivoraColors.primarySubtle,
+                          child: Icon(_icon(e.kind), color: KivoraColors.primary),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(e.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 2),
+                            Text(e.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                          ]),
+                        ),
+                        const SizedBox(width: 8),
+                        KivoraStatusPill(status: e.status),
+                      ]),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

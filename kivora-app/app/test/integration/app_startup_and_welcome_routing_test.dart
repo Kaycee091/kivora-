@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kivora_app/core/utils/greeting.dart';
 import 'package:kivora_app/app.dart';
 import 'package:kivora_app/core/routing/app_router.dart';
 import 'package:kivora_app/core/services/auth_service.dart';
@@ -15,7 +16,8 @@ void main() {
   });
 
   group('App Startup & Welcome Routing Verification (6 Core Cases)', () {
-    testWidgets('Case 1: Signed out user opening app displays Welcome page with sign-in and register options', (WidgetTester tester) async {
+    testWidgets('Case 1: Signed out user opening app displays Welcome page with sign-in and register options',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -39,7 +41,8 @@ void main() {
       expect(find.text('Sign In'), findsOneWidget);
     });
 
-    testWidgets('Case 2: Signed in as an unassigned member opens app -> routes to Branch Gateway', (WidgetTester tester) async {
+    testWidgets('Case 2: Signed in as an unassigned member opens app -> routes to Branch Gateway',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -66,7 +69,8 @@ void main() {
       expect(find.text('Create a New Branch'), findsOneWidget);
     });
 
-    testWidgets('Case 3: Signed in as an approved member opens app -> routes to Member Home', (WidgetTester tester) async {
+    testWidgets('Case 3: Signed in as an approved member opens app -> routes to Member Home',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -88,11 +92,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Must display Member Home
-      expect(find.text('Good morning,'), findsOneWidget);
+      expect(find.text('${greetingFor(DateTime.now())},'), findsOneWidget);
       expect(find.text('Alex Johnson'), findsOneWidget);
     });
 
-    testWidgets('Case 4: Signed in as a branch manager opens app -> routes to Manager Dashboard', (WidgetTester tester) async {
+    testWidgets('Case 4: Signed in as a branch manager opens app -> routes to Manager Dashboard',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -117,7 +122,8 @@ void main() {
       expect(find.text('Registered Members'), findsOneWidget);
     });
 
-    testWidgets('Case 5: Explicit navigation to /#/welcome displays Welcome page even with active session', (WidgetTester tester) async {
+    testWidgets('Case 5: Explicit navigation to /#/welcome displays Welcome page even with active session',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -175,7 +181,8 @@ void main() {
       expect(find.text('Sign In'), findsOneWidget);
     });
 
-    testWidgets('Case 6: Browser refresh handles auth loading without incorrect redirects or loops', (WidgetTester tester) async {
+    testWidgets('Case 6: Browser refresh handles auth loading without incorrect redirects or loops',
+        (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -195,21 +202,21 @@ void main() {
       appRouter.go('/member/home');
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
-      expect(find.text('Good morning,'), findsOneWidget);
+      expect(find.text('${greetingFor(DateTime.now())},'), findsOneWidget);
 
       // Simulate browser reload where auth is in loading state
       KivoraService().setAuthLoading(true);
       await tester.pump();
 
       // Router must NOT prematurely kick user to /welcome or /branch/gateway
-      expect(find.text('Good morning,'), findsOneWidget);
+      expect(find.text('${greetingFor(DateTime.now())},'), findsOneWidget);
 
       // Auth finishes loading
       KivoraService().setAuthLoading(false);
       await tester.pumpAndSettle();
 
       // Route remains stable on /member/home
-      expect(find.text('Good morning,'), findsOneWidget);
+      expect(find.text('${greetingFor(DateTime.now())},'), findsOneWidget);
 
       // Step 6b: Manager is on Manager Dashboard
       KivoraService().setCurrentUser(
@@ -234,4 +241,3 @@ void main() {
     });
   });
 }
-

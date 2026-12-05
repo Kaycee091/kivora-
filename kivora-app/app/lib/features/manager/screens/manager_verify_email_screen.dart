@@ -1,5 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ManagerVerifyEmailScreen extends StatelessWidget {
   final String email;
@@ -8,12 +11,12 @@ class ManagerVerifyEmailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
       ),
@@ -27,23 +30,23 @@ class ManagerVerifyEmailScreen extends StatelessWidget {
               Container(
                 width: 100,
                 height: 100,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE0F2F1),
+                decoration: BoxDecoration(
+                  color: KivoraColors.primarySubtle,
                   shape: BoxShape.circle,
                 ),
-                child: const Center(
-                  child: Icon(Icons.mark_email_read_outlined, size: 54, color: Color(0xFF0F766E)),
+                child: Center(
+                  child: Icon(Icons.mark_email_read_outlined, size: 54, color: KivoraColors.primaryDark),
                 ),
               ),
               const SizedBox(height: 28),
-              const Text(
-                'Verify Your Email',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Verify Your Email'),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 12),
               Text(
                 "We've sent a verification link to\n$email\n\nPlease check your inbox and click the link to continue. If you don't see it, check your spam folder.",
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.5),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 36),
@@ -53,23 +56,29 @@ class ManagerVerifyEmailScreen extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () => context.go('/branch/gateway'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
-                  child: const Text('Continue to Branch Setup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                  child: Text(tr('Continue to Branch Setup'),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
               const SizedBox(height: 16),
               TextButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Verification link resent.')),
-                  );
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final result = await AuthService().resendOtp(email: email);
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(result.isSuccess
+                        ? (result.successMessage ?? 'A new verification code was sent to $email.')
+                        : (result.errorMessage ?? 'Could not resend the email.')),
+                    backgroundColor: result.isSuccess ? null : KivoraColors.error,
+                  ));
                 },
-                child: const Text(
-                  'Resend Email',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                child: Text(
+                  tr('Resend Email'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                 ),
               ),
               const Spacer(),

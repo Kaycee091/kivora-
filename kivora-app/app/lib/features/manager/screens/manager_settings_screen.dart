@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/branch_profile_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
-/// EXTRA — Manager Settings (account, preferences, security, notifications)
+/// Advanced Settings for branch admins: branch customization, attendance
+/// verification, chat rules, people and records, and the admin's own account.
+/// Every switch here is saved to the branch in the database.
 class ManagerSettingsScreen extends StatefulWidget {
   const ManagerSettingsScreen({super.key});
 
@@ -12,206 +19,177 @@ class ManagerSettingsScreen extends StatefulWidget {
 }
 
 class _ManagerSettingsScreenState extends State<ManagerSettingsScreen> {
-  bool _biometricLogin = true;
-  bool _pushNotifications = true;
-  bool _emailDigest = false;
-  bool _darkMode = false;
+  final _branch = BranchProfileService();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_branch.current == null) _branch.refresh();
+    ProfileService().load().then<void>((_) {}, onError: (Object _) {});
+  }
+
+  Future<void> _saveChat(Map<String, dynamic> changes, String done) async {
+    final id = KivoraService().currentBranchId;
+    if (id == null) return;
+    setState(() => _saving = true);
+    try {
+      await _branch.update(id, changes);
+      if (mounted) showKivoraSnack(context, done);
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Color(0xFF0F172A)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Settings',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            const SizedBox(height: 16),
-
-            // Profile card
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Advanced Settings',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([_branch, ProfileService()]),
+        builder: (context, _) {
+          final b = _branch.current;
+          final p = ProfileService().profile;
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            KivoraCard(
+              child: Row(children: [
+                KivoraAvatar(name: p?.fullName ?? KivoraService().currentUserName, imageUrl: p?.avatarUrl, radius: 26),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                        (p?.fullName.isNotEmpty ?? false)
+                            ? p!.fullName
+                            : (KivoraService().currentUserName.isNotEmpty
+                                ? KivoraService().currentUserName
+                                : 'Branch admin'),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+                    Text(KivoraService().currentUserEmail,
+                        style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+                    if (b != null)
+                      Text(b.shownName,
+                          style: TextStyle(fontSize: 12, color: KivoraColors.primary, fontWeight: FontWeight.w600)),
+                  ]),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0D9488),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Center(child: Text('BM', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white))),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Builder(
-                        builder: (context) {
-                          final branchId = KivoraService().currentBranchId;
-                          final branch = branchId != null ? KivoraService().getBranchById(branchId) : null;
-                          final branchText = branch != null ? '${branch.name} Branch' : 'Active Workspace';
-                          final name = KivoraService().currentUserName.isNotEmpty
-                              ? KivoraService().currentUserName
-                              : 'Branch Manager';
-                          final email = KivoraService().currentUserEmail.isNotEmpty
-                              ? KivoraService().currentUserEmail
-                              : 'manager@kivora.app';
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                              Text(email, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                              Text(branchText, style: const TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.w600)),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, color: Color(0xFF0D9488)),
-                      onPressed: () {},
-                    ),
-                  ],
+                IconButton(
+                  icon: Icon(Icons.edit_outlined, color: KivoraColors.primary),
+                  tooltip: tr('Edit Profile'),
+                  onPressed: () => context.push('/manager/profile/edit'),
                 ),
-              ),
+              ]),
             ),
-
-            const SizedBox(height: 20),
-
-            _buildSection('Preferences', [
-              _buildToggleTile('Dark Mode', Icons.dark_mode_outlined, _darkMode, (v) => setState(() => _darkMode = v)),
-              _buildNavTile('Language', Icons.language_outlined, 'English', () {}),
+            _section('Branch'),
+            _card([
+              _nav(Icons.palette_outlined, 'Branch customization', 'Name, logo, logo position and colours',
+                  '/manager/settings/customize'),
+              _nav(Icons.apartment, 'Branch information', 'Address, contacts and description', '/member/branch'),
+              _nav(Icons.verified_user_outlined, 'Attendance verification', _verificationSummary(b),
+                  '/manager/settings/attendance'),
+              _nav(Icons.schedule, 'Timetable', 'Weekly classes and activities', '/manager/timetable'),
+              _nav(Icons.badge_outlined, 'Identification form', 'Fields new members fill in',
+                  '/manager/settings/id-form'),
             ]),
-
-            const SizedBox(height: 16),
-
-            _buildSection('Security', [
-              _buildToggleTile('Biometric Login', Icons.fingerprint, _biometricLogin, (v) => setState(() => _biometricLogin = v)),
-              _buildNavTile('Change Password', Icons.lock_outline, null, () {}),
-              _buildNavTile('Active Sessions', Icons.devices_outlined, '1 device', () {}),
-              _buildNavTile('Device Permissions', Icons.security_outlined, null, () => context.push('/manager/permissions')),
-            ]),
-
-            const SizedBox(height: 16),
-
-            _buildSection('Notifications', [
-              _buildToggleTile('Push Notifications', Icons.notifications_outlined, _pushNotifications, (v) => setState(() => _pushNotifications = v)),
-              _buildToggleTile('Email Digest', Icons.email_outlined, _emailDigest, (v) => setState(() => _emailDigest = v)),
-            ]),
-
-            const SizedBox(height: 16),
-
-            _buildSection('About', [
-              _buildNavTile('Privacy Policy', Icons.privacy_tip_outlined, null, () => context.push('/manager/privacy')),
-              _buildNavTile('Help & Support', Icons.help_outline, null, () => context.push('/manager/support')),
-              _buildNavTile('About Kivora', Icons.info_outline, 'v1.0.0', () => context.push('/manager/about')),
-            ]),
-
-            const SizedBox(height: 16),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    await AuthService().signOut();
-                    if (context.mounted) {
-                      context.go('/welcome');
-                    }
-                  },
-                  icon: const Icon(Icons.logout, color: Color(0xFFEF4444)),
-                  label: const Text('Sign Out', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w600)),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFEF4444)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                ),
+            _section(tr('Branch chat')),
+            _card([
+              SwitchListTile.adaptive(
+                key: const Key('settings-chat-locked'),
+                secondary: Icon(Icons.lock_outline, color: KivoraColors.primary),
+                title: Text(tr('Lock branch chat')),
+                subtitle: Text(tr('Only admins, and roles allowed to, can send messages')),
+                value: b?.chatLocked ?? false,
+                onChanged: b == null || _saving
+                    ? null
+                    : (v) => _saveChat({'chat_locked': v}, v ? 'Branch chat locked.' : 'Branch chat unlocked.'),
               ),
+              SwitchListTile.adaptive(
+                key: const Key('settings-chat-delete'),
+                secondary: Icon(Icons.delete_sweep_outlined, color: KivoraColors.primary),
+                title: Text(tr('Members can delete their messages for everyone')),
+                subtitle: Text(tr('Admins can always delete any message')),
+                value: b?.chatAllowDeleteForEveryone ?? true,
+                onChanged: b == null || _saving
+                    ? null
+                    : (v) => _saveChat({'chat_allow_delete_for_everyone': v}, 'Chat setting saved.'),
+              ),
+              _nav(Icons.forum_outlined, 'Open branch chat', null, '/chat'),
+            ]),
+            _section('People & records'),
+            _card([
+              _nav(Icons.people_outline, 'Members', 'Remove members, view activity, IDs and documents',
+                  '/manager/members'),
+              _nav(Icons.admin_panel_settings_outlined, 'Roles & permissions', 'Who can do what in this branch',
+                  '/manager/settings/roles'),
+              _nav(Icons.qr_code_scanner, 'Verify a digital ID', 'Scan or paste a member\'s ID code',
+                  '/manager/id-verify'),
+              _nav(Icons.fact_check_outlined, 'Verification logs', null, '/manager/logs/verification'),
+              _nav(Icons.history, 'Audit log', 'Every admin action in this branch', '/manager/logs/audit'),
+            ]),
+            _section('Your account'),
+            _card([
+              _nav(Icons.tune, 'Appearance & language', 'Theme and app language', '/member/settings'),
+              _nav(Icons.lock_outline, tr('Security & App Lock'), 'PIN, fingerprint and password',
+                  '/member/settings/security'),
+              _nav(Icons.security_outlined, tr('Device Permissions'), null, '/manager/permissions'),
+              _nav(Icons.notifications_none, tr('Notifications'), null, '/member/notifications'),
+            ]),
+            _section('About'),
+            _card([
+              _nav(Icons.privacy_tip_outlined, 'Privacy Policy', null, '/manager/privacy'),
+              _nav(Icons.help_outline, 'Help & Support', null, '/manager/support'),
+              _nav(Icons.info_outline, 'About Kivora', null, '/manager/about'),
+            ]),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: KivoraColors.error, padding: const EdgeInsets.symmetric(vertical: 14)),
+              onPressed: () async {
+                final ok = await confirmKivora(context,
+                    title: tr('Sign Out'), message: 'You will need to sign in again.', confirmLabel: tr('Sign Out'));
+                if (!ok) return;
+                await AuthService().signOut();
+                ProfileService().clear();
+                if (context.mounted) context.go('/welcome');
+              },
+              icon: const Icon(Icons.logout),
+              label: Text(tr('Sign Out')),
             ),
-
-            const SizedBox(height: 32),
-          ],
-        ),
+            const SizedBox(height: 24),
+          ]);
+        },
       ),
     );
   }
 
-  Widget _buildSection(String title, List<Widget> tiles) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF94A3B8), letterSpacing: 0.5)),
-        ),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Column(
-            children: tiles.map((t) {
-              final i = tiles.indexOf(t);
-              return Column(
-                children: [
-                  t,
-                  if (i < tiles.length - 1) const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
-                ],
-              );
-            }).toList(),
-          ),
-        ),
-      ],
-    );
+  String _verificationSummary(BranchProfile? b) {
+    if (b == null) return 'Wi-Fi, location and fingerprint';
+    final on = [
+      if (b.verifyWifi) 'Wi-Fi',
+      if (b.verifyLocation) 'Location',
+      if (b.verifyFingerprint) 'Fingerprint',
+    ];
+    return on.isEmpty ? 'Nothing turned on: records need review' : on.join(' + ');
   }
 
-  Widget _buildToggleTile(String label, IconData icon, bool value, ValueChanged<bool> onChanged) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: const Color(0xFF0D9488)),
-          const SizedBox(width: 14),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)))),
-          Switch(value: value, onChanged: onChanged, activeColor: const Color(0xFF0D9488)),
-        ],
-      ),
-    );
-  }
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 22, 4, 8),
+        child: Text(title.toUpperCase(),
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted, letterSpacing: 0.5)),
+      );
 
-  Widget _buildNavTile(String label, IconData icon, String? trailing, VoidCallback onTap) {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFF0D9488), size: 20),
-      title: Text(label, style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A))),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (trailing != null)
-            Text(trailing, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
-          const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 20),
-        ],
-      ),
-      onTap: onTap,
-    );
-  }
+  Widget _card(List<Widget> children) => KivoraCard(child: Column(children: children));
+
+  Widget _nav(IconData icon, String title, String? subtitle, String route) => ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: Icon(icon, color: KivoraColors.primary),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: KivoraColors.textPrimary)),
+        subtitle:
+            subtitle == null ? null : Text(subtitle, style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+        trailing: Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+        onTap: () => context.push(route),
+      );
 }

@@ -1,6 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class IdentificationFormSettingsScreen extends StatefulWidget {
   final String? branchId;
@@ -14,27 +16,45 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
   late String _branchId;
   late List<IdFormFieldModel> _fields;
   bool _hasUnsavedChanges = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
     _branchId = widget.branchId ?? KivoraService().currentBranchId ?? '';
     _loadFields();
+    // Refresh from the database so the editor shows what applicants really see.
+    KivoraService().loadIdFormConfig(_branchId).then((_) {
+      if (mounted && !_hasUnsavedChanges) setState(_loadFields);
+    });
   }
 
   void _loadFields() {
     _fields = KivoraService().getIdFormConfig(_branchId).map((f) => f.copyWith()).toList();
   }
 
-  void _saveChanges() {
-    KivoraService().saveIdFormConfig(_branchId, _fields);
-    setState(() => _hasUnsavedChanges = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Identification form settings saved persistently.'),
-        backgroundColor: Color(0xFF0D9488),
-      ),
-    );
+  Future<void> _saveChanges() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await KivoraService().saveIdFormConfig(_branchId, _fields);
+      if (!mounted) return;
+      setState(() => _hasUnsavedChanges = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Identification form saved. New applicants will see these fields.')),
+          backgroundColor: KivoraColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(e is StateError ? e.message : 'Could not save the form settings.'),
+        backgroundColor: KivoraColors.error,
+      ));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   void _openFieldEditor([IdFormFieldModel? field]) {
@@ -47,7 +67,7 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         return StatefulBuilder(
@@ -70,45 +90,50 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                         Expanded(
                           child: Text(
                             isNew ? 'Add Custom Identification Field' : 'Edit Identification Field',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            style:
+                                TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                           ),
                         ),
                         IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    const Text('Field Label / Display Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 16),
+                    Text(tr('Field Label / Display Name *'),
+                        style:
+                            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                    SizedBox(height: 6),
                     TextField(
                       controller: labelCtrl,
                       decoration: InputDecoration(
                         hintText: 'e.g. National ID Number, Matriculation No.',
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: KivoraColors.background,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    const Text('Field Input Type', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 16),
+                    Text(tr('Field Input Type'),
+                        style:
+                            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                    SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: KivoraColors.background,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                        border: Border.all(color: KivoraColors.borderStrong),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<FieldType>(
                           value: selectedType,
                           isExpanded: true,
-                          items: const [
-                            DropdownMenuItem(value: FieldType.text, child: Text('Short Text')),
-                            DropdownMenuItem(value: FieldType.longText, child: Text('Longer Text / Paragraph')),
-                            DropdownMenuItem(value: FieldType.phone, child: Text('Phone Number')),
-                            DropdownMenuItem(value: FieldType.email, child: Text('Email Address')),
-                            DropdownMenuItem(value: FieldType.date, child: Text('Date')),
-                            DropdownMenuItem(value: FieldType.photo, child: Text('Photo or Image Upload')),
+                          items: [
+                            DropdownMenuItem(value: FieldType.text, child: Text(tr('Short Text'))),
+                            DropdownMenuItem(value: FieldType.longText, child: Text(tr('Longer Text / Paragraph'))),
+                            DropdownMenuItem(value: FieldType.phone, child: Text(tr('Phone Number'))),
+                            DropdownMenuItem(value: FieldType.email, child: Text(tr('Email Address'))),
+                            DropdownMenuItem(value: FieldType.date, child: Text(tr('Date'))),
+                            DropdownMenuItem(value: FieldType.photo, child: Text(tr('Photo or Image Upload'))),
                           ],
                           onChanged: (val) {
                             if (val != null) setModalState(() => selectedType = val);
@@ -119,18 +144,21 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                     const SizedBox(height: 16),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Mandatory (Required Field)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                      subtitle: const Text('Applicant cannot submit without filling this', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      title: Text(tr('Mandatory (Required Field)'),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      subtitle: Text(tr('Applicant cannot submit without filling this'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                       value: isRequired,
-                      activeColor: const Color(0xFF0D9488),
+                      activeColor: KivoraColors.primary,
                       onChanged: (v) => setModalState(() => isRequired = v),
                     ),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Enable on Form', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                      subtitle: const Text('Show this field on branch joining application', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      title: Text(tr('Enable on Form'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      subtitle: Text(tr('Show this field on branch joining application'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
                       value: isEnabled,
-                      activeColor: const Color(0xFF0D9488),
+                      activeColor: KivoraColors.primary,
                       onChanged: (v) => setModalState(() => isEnabled = v),
                     ),
                     const SizedBox(height: 24),
@@ -165,10 +193,11 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                           Navigator.pop(ctx);
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0D9488),
+                          backgroundColor: KivoraColors.primary,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
-                        child: Text(isNew ? 'Add Field' : 'Save Field', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                        child: Text(isNew ? 'Add Field' : 'Save Field',
+                            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                       ),
                     ),
                   ],
@@ -187,24 +216,24 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
     final branchName = branch?.name ?? 'Branch';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Identification Form Settings',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Identification Form Settings'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
         actions: [
           if (_hasUnsavedChanges)
             TextButton(
               onPressed: _saveChanges,
-              child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D9488))),
+              child: Text(tr('Save'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.primary)),
             ),
         ],
       ),
@@ -212,11 +241,11 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
         child: Column(
           children: [
             Container(
-              color: Colors.white,
+              color: KivoraColors.surface,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: Row(
                 children: [
-                  const Icon(Icons.tune, color: Color(0xFF0D9488), size: 22),
+                  Icon(Icons.tune, color: KivoraColors.primary, size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -224,12 +253,12 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                       children: [
                         Text(
                           'Branch: $branchName',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
-                          'Configure what members must provide when applying to join.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        Text(
+                          tr('Configure what members must provide when applying to join.'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                         ),
                       ],
                     ),
@@ -237,7 +266,7 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                 ],
               ),
             ),
-            const Divider(height: 1, color: Color(0xFFE2E8F0)),
+            Divider(height: 1, color: KivoraColors.border),
 
             Expanded(
               child: ReorderableListView.builder(
@@ -261,16 +290,16 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: KivoraColors.surface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: field.isEnabled ? const Color(0xFFE2E8F0) : const Color(0xFFF1F5F9),
+                        color: field.isEnabled ? KivoraColors.border : KivoraColors.surfaceMuted,
                       ),
                     ),
                     child: Row(
                       children: [
                         // Drag handle
-                        const Icon(Icons.drag_indicator, color: Color(0xFFCBD5E1), size: 20),
+                        Icon(Icons.drag_indicator, color: KivoraColors.borderStrong, size: 20),
                         const SizedBox(width: 10),
 
                         // Info
@@ -286,14 +315,14 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
-                                        color: field.isEnabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                        color: field.isEnabled ? KivoraColors.textPrimary : KivoraColors.textMuted,
                                       ),
                                     ),
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: field.isRequired ? const Color(0xFFFEF2F2) : const Color(0xFFF1F5F9),
+                                      color: field.isRequired ? KivoraColors.errorSurface : KivoraColors.surfaceMuted,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
@@ -301,7 +330,7 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
-                                        color: field.isRequired ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                                        color: field.isRequired ? KivoraColors.error : KivoraColors.textMuted,
                                       ),
                                     ),
                                   ),
@@ -312,7 +341,7 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                                 children: [
                                   Text(
                                     'Type: ${_getFieldTypeName(field.type)}',
-                                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                    style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
@@ -320,7 +349,7 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: field.isEnabled ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                                      color: field.isEnabled ? KivoraColors.success : KivoraColors.textMuted,
                                     ),
                                   ),
                                 ],
@@ -331,12 +360,12 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
 
                         // Actions
                         IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0D9488)),
+                          icon: Icon(Icons.edit_outlined, size: 18, color: KivoraColors.primary),
                           onPressed: () => _openFieldEditor(field),
                           tooltip: 'Edit Field',
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFEF4444)),
+                          icon: Icon(Icons.delete_outline, size: 18, color: KivoraColors.error),
                           onPressed: () {
                             setState(() {
                               _hasUnsavedChanges = true;
@@ -355,16 +384,17 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
             // Bottom Buttons
             Container(
               padding: const EdgeInsets.all(16),
-              color: Colors.white,
+              color: KivoraColors.surface,
               child: Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _openFieldEditor(),
-                      icon: const Icon(Icons.add, size: 18, color: Color(0xFF0D9488)),
-                      label: const Text('Add Custom Field', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D9488))),
+                      icon: Icon(Icons.add, size: 18, color: KivoraColors.primary),
+                      label: Text(tr('Add Custom Field'),
+                          style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.primary)),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFF0D9488)),
+                        side: BorderSide(color: KivoraColors.primary),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
@@ -375,9 +405,9 @@ class _IdentificationFormSettingsScreenState extends State<IdentificationFormSet
                     child: ElevatedButton.icon(
                       onPressed: _saveChanges,
                       icon: const Icon(Icons.save, size: 18, color: Colors.white),
-                      label: const Text('Save Form', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                      label: Text(tr('Save Form'), style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0D9488),
+                        backgroundColor: KivoraColors.primary,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivora_app/app.dart';
@@ -20,14 +20,14 @@ const _forbiddenEmails = [
 
 void main() {
   setUp(() {
+    AuthService().switchToLiveMode();
     KivoraService().resetToDefaults();
     AuthService().setLiveBackendConfigured(false);
     appRouter.go('/welcome');
   });
 
   // 1. Full registration-to-verification journey
-  testWidgets('Email Registration and 6-Digit Verification Workflow Test',
-      (WidgetTester tester) async {
+  testWidgets('Email Registration and 6-Digit Verification Workflow Test', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -66,23 +66,27 @@ void main() {
 
     expect(find.textContaining('Email verification service is not configured'), findsOneWidget);
     for (final dummy in _forbiddenEmails) {
-      expect(find.textContaining(dummy), findsNothing,
-          reason: 'Dummy email should not appear on register screen');
+      expect(find.textContaining(dummy), findsNothing, reason: 'Dummy email should not appear on register screen');
     }
 
-    // Demo mode
-    await tester.tap(find.text('Continue in Demo Mode (Offline Preview)'));
+    // No backend: the user stays on the form and is not offered any demo escape.
+    expect(find.textContaining('Demo Mode'), findsNothing);
+    expect(find.text('Create Account'), findsWidgets);
+
+    // Continue the journey on the in-memory store tests use in place of Supabase.
+    AuthService().switchToDemoMode();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Create Account'));
     await tester.pumpAndSettle();
 
     // Critical: real email shown on verification screen
     expect(find.text('Verify your email address'), findsOneWidget);
-    expect(find.textContaining(testEmail), findsOneWidget,
-        reason: 'Must display actual registered email');
+    expect(find.textContaining(testEmail), findsOneWidget, reason: 'Must display actual registered email');
     for (final dummy in _forbiddenEmails) {
-      expect(find.textContaining(dummy), findsNothing,
-          reason: 'Dummy email must not appear on verification screen');
+      expect(find.textContaining(dummy), findsNothing, reason: 'Dummy email must not appear on verification screen');
     }
-    expect(find.textContaining('Demo Mode'), findsOneWidget);
+    // The app never shows a demo banner or reveals a test code.
+    expect(find.textContaining('Demo Mode'), findsNothing);
+    expect(find.textContaining('123456'), findsNothing);
     expect(find.textContaining('Resend in '), findsOneWidget);
 
     // Wrong code
@@ -108,12 +112,11 @@ void main() {
   });
 
   // 2. Empty email guard
-  testWidgets('EmailVerificationScreen shows error state when email is empty',
-      (WidgetTester tester) async {
+  testWidgets('EmailVerificationScreen shows error state when email is empty', (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
-          home: EmailVerificationScreen(email: '', isDemoMode: true),
+          home: EmailVerificationScreen(email: ''),
         ),
       ),
     );
@@ -121,21 +124,20 @@ void main() {
     expect(find.text('No Email Address Found'), findsOneWidget);
     expect(find.text('Back to Registration'), findsOneWidget);
     for (final dummy in _forbiddenEmails) {
-      expect(find.textContaining(dummy), findsNothing,
-          reason: 'Dummy email must not appear in empty-email guard');
+      expect(find.textContaining(dummy), findsNothing, reason: 'Dummy email must not appear in empty-email guard');
     }
   });
 
   // 3. Exact email preserved through OTP verify
-  testWidgets('EmailVerificationScreen uses exact provided email for verifyOtp',
-      (WidgetTester tester) async {
+  testWidgets('EmailVerificationScreen uses exact provided email for verifyOtp', (WidgetTester tester) async {
     const userEmail = 'testuser@realmail.com';
+    AuthService().switchToDemoMode();
     AuthService().startDemoRegistration(email: userEmail, fullName: 'Test User');
 
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
-          home: EmailVerificationScreen(email: userEmail, isDemoMode: true),
+          home: EmailVerificationScreen(email: userEmail),
         ),
       ),
     );
@@ -143,8 +145,7 @@ void main() {
 
     expect(find.textContaining(userEmail), findsOneWidget);
     for (final dummy in _forbiddenEmails) {
-      expect(find.textContaining(dummy), findsNothing,
-          reason: 'Dummy must not appear when real email is set');
+      expect(find.textContaining(dummy), findsNothing, reason: 'Dummy must not appear when real email is set');
     }
 
     final digitBoxes = find.byType(TextField);

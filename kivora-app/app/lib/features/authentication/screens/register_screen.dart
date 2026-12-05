@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/auth_service.dart';
@@ -70,8 +71,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (password.isEmpty) {
       setState(() => _passwordError = 'Password is required');
       isValid = false;
-    } else if (password.length < 6) {
-      setState(() => _passwordError = 'Password must be at least 6 characters');
+    } else if (password.length < kMinPasswordLength) {
+      setState(() => _passwordError = 'Password must be at least $kMinPasswordLength characters');
       isValid = false;
     }
 
@@ -112,7 +113,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         final encodedEmail = Uri.encodeComponent(email);
         context.go('/auth/verify-email?email=$encodedEmail', extra: {
           'email': email,
-          'isDemo': false,
         });
       } else if (result.isUnconfigured) {
         setState(() {
@@ -133,28 +133,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  void _handleDemoRegistration() {
-    final name = _nameController.text.trim();
-    final email = _emailController.text.trim().toLowerCase();
-
-    AuthService().startDemoRegistration(
-      email: email,
-      fullName: name,
-    );
-
-    KivoraService().setCurrentUser(
-      email: email,
-      name: name,
-      role: 'guest',
-    );
-
-    final encodedEmail = Uri.encodeComponent(email);
-    context.go('/auth/verify-email?email=$encodedEmail', extra: {
-      'email': email,
-      'isDemo': true,
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -170,17 +148,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Create Account', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+              Text(tr('Create Account'),
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
               const SizedBox(height: 6),
-              const Text('Fill in your details to get started.', style: TextStyle(color: KivoraColors.textSecondary, fontSize: 14)),
+              Text(tr('Fill in your details to get started.'),
+                  style: TextStyle(color: KivoraColors.textSecondary, fontSize: 14)),
               const SizedBox(height: 24),
-
               if (_generalError != null) ...[
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: _isUnconfiguredBackend ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2),
+                    color: _isUnconfiguredBackend ? KivoraColors.warningSurface : KivoraColors.errorSurface,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: _isUnconfiguredBackend ? const Color(0xFFFDE68A) : const Color(0xFFFCA5A5),
@@ -195,7 +174,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           Icon(
                             _isUnconfiguredBackend ? Icons.info_outline : Icons.error_outline,
                             size: 20,
-                            color: _isUnconfiguredBackend ? const Color(0xFFD97706) : const Color(0xFFDC2626),
+                            color: _isUnconfiguredBackend ? KivoraColors.warning : KivoraColors.error,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -203,49 +182,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               _generalError!,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: _isUnconfiguredBackend ? const Color(0xFF92400E) : const Color(0xFFDC2626),
+                                color: _isUnconfiguredBackend ? const Color(0xFF92400E) : KivoraColors.error,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      if (_isUnconfiguredBackend) ...[
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.play_circle_outline, size: 18),
-                            label: const Text('Continue in Demo Mode (Offline Preview)'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF0D9488),
-                              side: const BorderSide(color: Color(0xFF0D9488)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            onPressed: _handleDemoRegistration,
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
               ],
-
               TextField(
                 controller: _nameController,
                 decoration: InputDecoration(
                   labelText: 'Full Name *',
                   hintText: 'Enter your full name',
                   errorText: _nameError,
-                  prefixIcon: const Icon(Icons.person_outline, color: KivoraColors.textMuted),
+                  prefixIcon: Icon(Icons.person_outline, color: KivoraColors.textMuted),
                 ),
                 onChanged: (_) {
                   if (_nameError != null) setState(() => _nameError = null);
                 },
               ),
               const SizedBox(height: 16),
-
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
@@ -253,24 +214,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   labelText: 'Email Address *',
                   hintText: 'example@domain.com',
                   errorText: _emailError,
-                  prefixIcon: const Icon(Icons.email_outlined, color: KivoraColors.textMuted),
+                  prefixIcon: Icon(Icons.email_outlined, color: KivoraColors.textMuted),
                 ),
                 onChanged: (_) {
                   if (_emailError != null) setState(() => _emailError = null);
                 },
               ),
               const SizedBox(height: 16),
-
               TextField(
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(
                   labelText: 'Password *',
-                  hintText: 'Create a password (min 6 characters)',
+                  hintText: 'Create a password (min 8 characters)',
                   errorText: _passwordError,
-                  prefixIcon: const Icon(Icons.lock_outline, color: KivoraColors.textMuted),
+                  prefixIcon: Icon(Icons.lock_outline, color: KivoraColors.textMuted),
                   suffixIcon: IconButton(
-                    icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: KivoraColors.textMuted),
+                    icon:
+                        Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: KivoraColors.textMuted),
                     onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                   ),
                 ),
@@ -279,22 +240,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 },
               ),
               const SizedBox(height: 32),
-
               KivoraButton(
                 text: 'Create Account',
                 isLoading: _isLoading,
                 icon: const Icon(Icons.arrow_forward, color: Colors.white, size: 20),
                 onPressed: _isLoading ? null : _handleRegister,
               ),
-
               const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text('Already have an account? ', style: TextStyle(color: KivoraColors.textSecondary)),
+                  Text(tr('Already have an account? '), style: TextStyle(color: KivoraColors.textSecondary)),
                   GestureDetector(
                     onTap: () => context.go('/auth/sign-in'),
-                    child: const Text('Sign In', style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.bold)),
+                    child:
+                        Text(tr('Sign In'), style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),

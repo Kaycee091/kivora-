@@ -1,7 +1,9 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ManagerBranchGatewayScreen extends StatelessWidget {
   const ManagerBranchGatewayScreen({super.key});
@@ -9,12 +11,12 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -23,9 +25,9 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
             }
           },
         ),
-        title: const Text(
-          'Branch & Membership Choice',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Branch & Membership Choice'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -41,28 +43,28 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                 width: 90,
                 height: 90,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDFA),
+                  color: KivoraColors.primarySubtle,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFCCFBF1), width: 1.5),
+                  border: Border.all(color: KivoraColors.primaryLight, width: 1.5),
                 ),
-                child: const Stack(
+                child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Icon(Icons.domain_add, size: 48, color: Color(0xFF0D9488)),
+                    Icon(Icons.domain_add, size: 48, color: KivoraColors.primary),
                   ],
                 ),
               ),
 
               const SizedBox(height: 24),
 
-              const Text(
-                'Welcome to Kivora',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Welcome to Kivora'),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Choose how you want to get started with your workspace.',
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
+              Text(
+                tr('Choose how you want to get started with your workspace.'),
+                style: TextStyle(fontSize: 14, color: KivoraColors.textMuted, height: 1.4),
                 textAlign: TextAlign.center,
               ),
 
@@ -76,12 +78,12 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: KivoraColors.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF0D9488), width: 1.5),
+                    border: Border.all(color: KivoraColors.primary, width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF0D9488).withOpacity(0.08),
+                        color: KivoraColors.primary.withOpacity(0.08),
                         blurRadius: 16,
                         offset: const Offset(0, 4),
                       ),
@@ -93,10 +95,10 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDFA),
+                          color: KivoraColors.primarySubtle,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.group_add_outlined, color: Color(0xFF0D9488), size: 28),
+                        child: Icon(Icons.group_add_outlined, color: KivoraColors.primary, size: 28),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -106,28 +108,30 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Join an Existing Branch',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                Text(
+                                  tr('Join an Existing Branch'),
+                                  style: TextStyle(
+                                      fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                 ),
                                 Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey.shade400),
                               ],
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'For members, students, teachers, and staff joining an established campus or organization using a branch code or search.',
-                              style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.35),
+                            Text(
+                              tr('For members, students, teachers, and staff joining an established campus or organization using a branch code or search.'),
+                              style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted, height: 1.35),
                             ),
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
+                                color: KivoraColors.successSurface,
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Text(
-                                'Recommended for Members',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF059669)),
+                              child: Text(
+                                tr('Recommended for Members'),
+                                style:
+                                    TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: KivoraColors.success),
                               ),
                             ),
                           ],
@@ -148,9 +152,9 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: KivoraColors.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
+                    border: Border.all(color: KivoraColors.border, width: 1.5),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,10 +162,10 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: KivoraColors.background,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.add_business_outlined, color: Color(0xFF334155), size: 28),
+                        child: Icon(Icons.add_business_outlined, color: KivoraColors.textSecondary, size: 28),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -171,28 +175,30 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Create a New Branch',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                Text(
+                                  tr('Create a New Branch'),
+                                  style: TextStyle(
+                                      fontSize: 16, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                 ),
                                 Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey.shade400),
                               ],
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'For authorized branch managers and institution administrators setting up a new campus, facility, or branch office.',
-                              style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.35),
+                            Text(
+                              tr('For authorized branch managers and institution administrators setting up a new campus, facility, or branch office.'),
+                              style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted, height: 1.35),
                             ),
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF1F5F9),
+                                color: KivoraColors.surfaceMuted,
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Text(
-                                'For Branch Managers & Admins',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                              child: Text(
+                                tr('For Branch Managers & Admins'),
+                                style: TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
                               ),
                             ),
                           ],
@@ -210,16 +216,16 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: KivoraColors.background,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: KivoraColors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Returning User?',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF334155)),
+                    Text(
+                      tr('Returning User?'),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.textSecondary),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -228,13 +234,14 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                           child: OutlinedButton(
                             onPressed: () => context.go('/member/home'),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              side: BorderSide(color: KivoraColors.borderStrong),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                            child: const Text(
-                              'Member Home',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            child: Text(
+                              tr('Member Home'),
+                              style:
+                                  TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                             ),
                           ),
                         ),
@@ -259,7 +266,7 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text('Failed to load manager assignment: $e'),
-                                        backgroundColor: const Color(0xFFEF4444),
+                                        backgroundColor: KivoraColors.error,
                                         duration: const Duration(seconds: 3),
                                       ),
                                     );
@@ -272,9 +279,9 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                                   context.go('/manager/dashboard');
                                 } else {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('No active manager assignment found for this account.'),
-                                      backgroundColor: Color(0xFFEF4444),
+                                    SnackBar(
+                                      content: Text(tr('No active manager assignment found for this account.')),
+                                      backgroundColor: KivoraColors.error,
                                       duration: Duration(seconds: 2),
                                     ),
                                   );
@@ -282,13 +289,13 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                               }
                             },
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              side: BorderSide(color: KivoraColors.borderStrong),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                            child: const Text(
-                              'Manager Dash',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                            child: Text(
+                              tr('Manager Dash'),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                             ),
                           ),
                         ),
@@ -297,13 +304,14 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                           child: OutlinedButton(
                             onPressed: () => context.push('/branch/status'),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              side: BorderSide(color: KivoraColors.borderStrong),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                            child: const Text(
-                              'Check Status',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                            child: Text(
+                              tr('Check Status'),
+                              style:
+                                  TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted),
                             ),
                           ),
                         ),
@@ -321,10 +329,10 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
                     context.go('/welcome');
                   }
                 },
-                icon: const Icon(Icons.logout, size: 16, color: Color(0xFF94A3B8)),
-                label: const Text(
-                  'Sign out & return to welcome',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                icon: Icon(Icons.logout, size: 16, color: KivoraColors.textMuted),
+                label: Text(
+                  tr('Sign out & return to welcome'),
+                  style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted),
                 ),
               ),
             ],
@@ -334,4 +342,3 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
     );
   }
 }
-

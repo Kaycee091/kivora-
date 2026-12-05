@@ -21,7 +21,14 @@ Flutter app ──signInWithPassword──▶ Supabase (session)
 | `POST /api/auth/register` | `{ email, password, fullName }` | Create an unverified account and email a code |
 | `POST /api/auth/resend-code` | `{ email }` | Email a new code (60 s cooldown) |
 | `POST /api/auth/verify-email` | `{ email, code }` | Confirm the account (10 min expiry, 5 attempts) |
+| `POST /api/auth/password-reset` | `{ email }` | Email a password-reset code. Always answers the same way, so it does not reveal which emails have accounts |
+| `POST /api/auth/password-reset/confirm` | `{ email, code, newPassword }` | Set a new password (min 8 characters); also confirms the email |
+| `POST /api/membership/review` | `{ requestId, status, reviewNote? }` + `Authorization: Bearer <user token>` | Branch manager approves/rejects a request, then the applicant is emailed |
 | `GET /api/email/status` | – | Health check: checks that Brevo accepts your SMTP login |
+
+Sign-up and password-reset codes are stored separately (`purpose` column), so a code from one flow cannot be used in the other.
+
+Endpoints that act for a signed-in user (`/api/branches/create`, `/api/membership/*`) require the user's Supabase access token in an `Authorization: Bearer` header; the server never trusts a user id sent in the body. There is no general "send an email" endpoint: the old `/api/notifications/email` was removed because anyone could use it to send mail through your Brevo account.
 
 Sign-in with an unverified account automatically sends a new code and opens the verify screen.
 
@@ -41,8 +48,10 @@ Sign-in with an unverified account automatically sends a new code and opens the 
 
 ## 3. One-time database step
 
-Apply `server/supabase/migrations/00010_email_verification_codes.sql` to your project, either with
-`supabase db push --linked`, or by pasting it into Supabase Dashboard → **SQL Editor** → Run.
+Apply `server/supabase/migrations/00010_email_verification_codes.sql` **and**
+`server/supabase/migrations/00015_production_hardening.sql` to your project, either with
+`supabase db push --linked`, or by pasting each file into Supabase Dashboard → **SQL Editor** → Run
+(in that order). 00015 adds the `purpose` column used for password-reset codes.
 
 ## 4. Environment variables
 

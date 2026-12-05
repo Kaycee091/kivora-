@@ -15,7 +15,7 @@ function corsHeaders(request: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -43,9 +43,9 @@ export function handleError(request: Request, error: unknown) {
     return json(request, { error: error.message, ...error.extra }, error.status);
   }
   if (error instanceof ConfigError) {
-    console.error(`[email] ${error.message}`);
-    return json(request, { error: 'Email service is not configured on the server.' }, 503);
+    console.error(`[api] ${error.message}`);
+    return json(request, { error: 'The Kivora server is not fully configured. Please contact support.' }, 503);
   }
-  console.error('[email] Unexpected error', error);
+  console.error('[api] Unexpected error', error);
   return json(request, { error: 'Unexpected server error. Please try again.' }, 500);
 }

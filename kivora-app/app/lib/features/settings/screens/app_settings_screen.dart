@@ -1,185 +1,117 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/kivora_service.dart';
+import '../../../core/services/preferences_service.dart';
+import '../../../core/services/profile_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
-class AppSettingsScreen extends StatefulWidget {
+/// Settings for every signed-in user: account, appearance, language, device.
+class AppSettingsScreen extends StatelessWidget {
   const AppSettingsScreen({super.key});
 
   @override
-  State<AppSettingsScreen> createState() => _AppSettingsScreenState();
-}
-
-class _AppSettingsScreenState extends State<AppSettingsScreen> {
-  bool _biometricLogin = true;
-
-  @override
   Widget build(BuildContext context) {
+    final prefs = PreferencesService();
+    final manager = KivoraService().isManagerOrAdmin;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, tr('Settings'),
+          onBack: () => context.canPop() ? context.pop() : context.go(manager ? '/manager/dashboard' : '/member/home')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        _header('Account'),
+        KivoraCard(
+          child: Column(children: [
+            _tile(context, Icons.person_outline, tr('Edit Profile'),
+                manager ? '/manager/profile/edit' : '/member/profile/edit'),
+            _tile(context, Icons.lock_outline, tr('Security & App Lock'), '/member/settings/security'),
+            _tile(context, Icons.notifications_none, tr('Notifications'), '/member/notifications'),
+          ]),
         ),
-        title: const Text(
-          'Settings',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Account Section
-            _buildSectionHeader('Account'),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _buildSettingTile(
-                    icon: Icons.lock_outline,
-                    title: 'Change Password',
-                    onTap: () => context.push('/member/settings/security'),
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSettingTile(
-                    icon: Icons.notifications_none,
-                    title: 'Notifications',
-                    onTap: () => context.push('/member/notifications'),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // App Preferences Section
-            _buildSectionHeader('App Preferences'),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _buildSettingTile(
-                    icon: Icons.light_mode_outlined,
-                    title: 'Theme',
-                    trailingText: 'Light',
-                    onTap: () {},
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSettingTile(
-                    icon: Icons.language,
-                    title: 'Language',
-                    trailingText: 'English',
-                    onTap: () {},
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  ListTile(
-                    leading: const Icon(Icons.fingerprint, color: Color(0xFF0D9488)),
-                    title: const Text('Biometric Login', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                    trailing: Switch.adaptive(
-                      value: _biometricLogin,
-                      activeColor: const Color(0xFF0D9488),
-                      onChanged: (val) => setState(() => _biometricLogin = val),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Security Section
-            _buildSectionHeader('Security'),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _buildSettingTile(
-                    icon: Icons.security,
-                    title: 'Device Permissions',
-                    onTap: () => context.push('/member/settings/permissions'),
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildSettingTile(
-                    icon: Icons.info_outline,
-                    title: 'About Kivora',
-                    onTap: () => context.push('/member/settings/help'),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 32),
-
-            // Logout Button
+        const SizedBox(height: 20),
+        _header(tr('Appearance')),
+        KivoraCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Theme'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              height: 48,
-              child: TextButton.icon(
-                onPressed: () async {
-                  await AuthService().signOut();
-                  if (context.mounted) {
-                    context.go('/welcome');
-                  }
-                },
-                icon: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
-                label: const Text(
-                  'Sign Out',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
-                ),
+              child: SegmentedButton<ThemeMode>(
+                segments: [
+                  ButtonSegment(
+                      value: ThemeMode.system,
+                      label: Text(tr('System default')),
+                      icon: const Icon(Icons.brightness_auto)),
+                  ButtonSegment(
+                      value: ThemeMode.light, label: Text(tr('Light')), icon: const Icon(Icons.light_mode_outlined)),
+                  ButtonSegment(
+                      value: ThemeMode.dark, label: Text(tr('Dark')), icon: const Icon(Icons.dark_mode_outlined)),
+                ],
+                selected: {prefs.themeMode},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => prefs.setThemeMode(s.first),
               ),
             ),
-          ],
+          ]),
         ),
-      ),
+        const SizedBox(height: 20),
+        _header(tr('Language')),
+        KivoraCard(
+          child: RadioGroup<String>(
+            groupValue: prefs.localeCode,
+            onChanged: (code) {
+              if (code != null) prefs.setLocale(code);
+            },
+            child: Column(children: [
+              for (final e in AppStrings.supported.entries)
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: e.key,
+                  activeColor: KivoraColors.primary,
+                  title: Text(e.value, style: TextStyle(color: KivoraColors.textPrimary)),
+                ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _header('Device'),
+        KivoraCard(
+          child: Column(children: [
+            _tile(context, Icons.security, tr('Device Permissions'), '/member/settings/permissions'),
+            _tile(context, Icons.help_outline, tr('Help & Privacy'), '/member/settings/help'),
+          ]),
+        ),
+        const SizedBox(height: 28),
+        TextButton.icon(
+          onPressed: () async {
+            final ok = await confirmKivora(context,
+                title: tr('Sign Out'), message: 'You will need to sign in again.', confirmLabel: tr('Sign Out'));
+            if (!ok) return;
+            await AuthService().signOut();
+            ProfileService().clear();
+            if (context.mounted) context.go('/welcome');
+          },
+          icon: Icon(Icons.logout, color: KivoraColors.error, size: 18),
+          label: Text(tr('Sign Out'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.error)),
+        ),
+      ]),
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF94A3B8), letterSpacing: 0.5),
-      ),
-    );
-  }
+  Widget _header(String title) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(tr(title).toUpperCase(),
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted, letterSpacing: 0.5)),
+      );
 
-  Widget _buildSettingTile({
-    required IconData icon,
-    required String title,
-    String? trailingText,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFF0D9488), size: 20),
-      title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (trailingText != null)
-            Text(trailingText, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1)),
-        ],
-      ),
-      onTap: onTap,
-    );
-  }
+  Widget _tile(BuildContext context, IconData icon, String title, String route) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: KivoraColors.primary, size: 22),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: KivoraColors.textPrimary)),
+        trailing: Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+        onTap: () => context.push(route),
+      );
 }

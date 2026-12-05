@@ -1,7 +1,10 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/auth_service.dart';
+import '../../authentication/widgets/password_reset_sheet.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ManagerSignInScreen extends StatefulWidget {
   const ManagerSignInScreen({super.key});
@@ -52,8 +55,7 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
       if (!AuthService().isLiveBackendConfigured) {
         setState(() {
           _isLoading = false;
-          _passError = AuthService().liveInitError ??
-              'Cannot sign in: Live Supabase backend is not configured. Please switch to Demo Mode to test without credentials.';
+          _passError = AuthService().liveInitError ?? 'Cannot sign in: the Kivora server is not configured.';
         });
         return;
       }
@@ -93,33 +95,33 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
       return;
     }
 
-    // Demo Mode execution
+    // Without Supabase (tests only) a test fixture decides where the account lands.
+    final offlineSignIn = KivoraService.offlineSignIn;
+    if (offlineSignIn == null) {
+      setState(() {
+        _isLoading = false;
+        _passError = 'Sign-in is unavailable right now. Please try again later.';
+      });
+      return;
+    }
     Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        final managerBranch = KivoraService().branches
-            .cast<BranchModel?>()
-            .firstWhere((b) => b?.managerId == email, orElse: () => null);
-        KivoraService().setCurrentUser(
-          email: email,
-          name: 'Branch Manager',
-          role: 'manager',
-          branchId: managerBranch?.id,
-        );
-        context.go('/manager/dashboard');
-      }
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      context.go(offlineSignIn(email, managerPortal: true));
     });
   }
+
+  void _handleForgotPassword() => showPasswordResetSheet(context, initialEmail: _emailCtrl.text.trim());
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.go('/welcome'),
         ),
       ),
@@ -137,7 +139,7 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                       width: 52,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0D9488),
+                        color: KivoraColors.primary,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Center(
@@ -148,14 +150,14 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      'Kivora',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    Text(
+                      tr('Kivora'),
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Manage. Track. Grow.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF0D9488), fontWeight: FontWeight.w600),
+                    Text(
+                      tr('Manage. Track. Grow.'),
+                      style: TextStyle(fontSize: 12, color: KivoraColors.primary, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -163,20 +165,21 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
 
               const SizedBox(height: 36),
 
-              const Text(
-                'Branch Manager Sign In',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Branch Manager Sign In'),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Access your branch dashboard and manage your organization.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              Text(
+                tr('Access your branch dashboard and manage your organization.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
               ),
 
               const SizedBox(height: 28),
 
               // Email
-              const Text('Email address', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
+              Text(tr('Email address'),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _emailCtrl,
@@ -185,18 +188,20 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                   if (_emailError != null) setState(() => _emailError = null);
                 },
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.email_outlined, size: 18, color: Color(0xFF94A3B8)),
+                  prefixIcon: Icon(Icons.email_outlined, size: 18, color: KivoraColors.textMuted),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
+                  fillColor: KivoraColors.background,
                   errorText: _emailError,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: KivoraColors.border)),
                 ),
               ),
 
               const SizedBox(height: 16),
 
               // Password
-              const Text('Password', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
+              Text(tr('Password'),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _passCtrl,
@@ -205,11 +210,12 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                   if (_passError != null) setState(() => _passError = null);
                 },
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.lock_outline, size: 18, color: Color(0xFF94A3B8)),
+                  prefixIcon: Icon(Icons.lock_outline, size: 18, color: KivoraColors.textMuted),
                   filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
+                  fillColor: KivoraColors.background,
                   errorText: _passError,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: KivoraColors.border)),
                 ),
               ),
 
@@ -223,42 +229,15 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                     children: [
                       Checkbox(
                         value: _rememberMe,
-                        activeColor: const Color(0xFF0D9488),
+                        activeColor: KivoraColors.primary,
                         onChanged: (val) => setState(() => _rememberMe = val ?? true),
                       ),
-                      const Text('Remember me', style: TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                      Text(tr('Remember me'), style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
                     ],
                   ),
                   TextButton(
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Reset Manager Password'),
-                          content: const Text('A manager password recovery link will be sent to your administrative email address.'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(ctx).pop(),
-                              child: const Text('Cancel'),
-                            ),
-                            ElevatedButton(
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Manager password reset instructions sent.'),
-                                    backgroundColor: Color(0xFF0D9488),
-                                  ),
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488)),
-                              child: const Text('Send Reset Link', style: TextStyle(color: Colors.white)),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    child: const Text('Forgot password?', style: TextStyle(fontSize: 12, color: Color(0xFF0D9488))),
+                    onPressed: _handleForgotPassword,
+                    child: Text(tr('Forgot password?'), style: TextStyle(fontSize: 12, color: KivoraColors.primary)),
                   ),
                 ],
               ),
@@ -272,13 +251,15 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _handleSignIn,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
                   child: _isLoading
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Text('Sign In', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                      ? const SizedBox(
+                          width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : Text(tr('Sign In'),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
 
@@ -289,12 +270,12 @@ class _ManagerSignInScreenState extends State<ManagerSignInScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text("Don't have an account? ", style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                    Text("Don't have an account? ", style: TextStyle(fontSize: 13, color: KivoraColors.textMuted)),
                     GestureDetector(
                       onTap: () => context.push('/manager/branch-gateway'),
-                      child: const Text(
-                        'Create Branch',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                      child: Text(
+                        tr('Create Branch'),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                       ),
                     ),
                   ],

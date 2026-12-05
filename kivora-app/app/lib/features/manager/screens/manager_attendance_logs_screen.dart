@@ -1,8 +1,9 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ManagerAttendanceLogsScreen extends StatefulWidget {
   final String? branchId;
@@ -31,33 +32,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
 
     setState(() => _isLoading = true);
     try {
-      final client = Supabase.instance.client;
-      final res = await client
-          .from('attendance_records')
-          .select('id, user_id, check_in_time, overall_verification_status, profiles(full_name, email)')
-          .eq('branch_id', activeBranchId)
-          .order('check_in_time', ascending: false);
-
-      final List<AttendanceRecordModel> fetched = [];
-      for (final row in (res as List)) {
-        final profile = row['profiles'] as Map<String, dynamic>?;
-        final name = profile?['full_name'] as String? ?? 'Member';
-        final email = profile?['email'] as String? ?? '';
-        final checkIn = DateTime.tryParse(row['check_in_time']?.toString() ?? '') ?? DateTime.now();
-        final method = row['overall_verification_status'] == 'passed' ? 'Biometric + GPS Verified' : 'Check-In';
-
-        fetched.add(
-          AttendanceRecordModel(
-            id: row['id']?.toString() ?? '',
-            memberId: row['user_id']?.toString() ?? '',
-            memberName: name,
-            memberEmail: email,
-            branchId: activeBranchId,
-            signInTime: checkIn.toLocal(),
-            verificationMethod: method,
-          ),
-        );
-      }
+      final fetched = await KivoraService().fetchAttendance(branchId: activeBranchId);
 
       if (mounted) {
         setState(() {
@@ -98,8 +73,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
     for (final r in inMemory) {
       recordMap[r.id] = r;
     }
-    final allRecords = recordMap.values.toList()
-      ..sort((a, b) => b.signInTime.compareTo(a.signInTime));
+    final allRecords = recordMap.values.toList()..sort((a, b) => b.signInTime.compareTo(a.signInTime));
 
     final now = DateTime.now();
 
@@ -107,9 +81,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
     if (_selectedPeriod == 0) {
       // Today's sign-ins
       filteredRecords = allRecords.where((r) {
-        return r.signInTime.year == now.year &&
-            r.signInTime.month == now.month &&
-            r.signInTime.day == now.day;
+        return r.signInTime.year == now.year && r.signInTime.month == now.month && r.signInTime.day == now.day;
       }).toList();
     } else if (_selectedPeriod == 1) {
       // Past 7 days
@@ -120,17 +92,17 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Attendance Logs',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Attendance Logs'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -138,7 +110,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
         children: [
           // Filter Tabs
           Container(
-            color: Colors.white,
+            color: KivoraColors.surface,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               children: [
@@ -150,7 +122,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
               ],
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          Divider(height: 1, color: KivoraColors.border),
 
           // Sign-In Count Summary Card
           Padding(
@@ -159,19 +131,19 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: KivoraColors.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: KivoraColors.border),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDFA),
+                      color: KivoraColors.primarySubtle,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.access_time_filled, color: Color(0xFF0D9488), size: 22),
+                    child: Icon(Icons.access_time_filled, color: KivoraColors.primary, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -180,12 +152,12 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
                       children: [
                         Text(
                           '${filteredRecords.length} Verified Sign-Ins',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
-                          'Actual recorded sign-in timestamps. Tap any member to view full profile.',
-                          style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                        Text(
+                          tr('Actual recorded sign-in timestamps. Tap any member to view full profile.'),
+                          style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted),
                         ),
                       ],
                     ),
@@ -198,24 +170,25 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
           // Actual Sign-Ins List
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF0D9488)))
+                ? Center(child: CircularProgressIndicator(color: KivoraColors.primary))
                 : RefreshIndicator(
                     onRefresh: AuthService().isLiveMode ? _loadLiveRecords : () async {},
-                    color: const Color(0xFF0D9488),
+                    color: KivoraColors.primary,
                     child: filteredRecords.isEmpty
                         ? ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
-                            children: const [
+                            children: [
                               SizedBox(height: 100),
                               Center(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.event_busy, size: 48, color: Color(0xFF94A3B8)),
+                                    Icon(Icons.event_busy, size: 48, color: KivoraColors.textMuted),
                                     SizedBox(height: 12),
                                     Text(
-                                      'No sign-in records for this period',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                      tr('No sign-in records for this period'),
+                                      style: TextStyle(
+                                          fontSize: 14, fontWeight: FontWeight.w600, color: KivoraColors.textMuted),
                                     ),
                                   ],
                                 ),
@@ -232,18 +205,19 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
                               return Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: KivoraColors.surface,
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: KivoraColors.border),
                                 ),
                                 child: Row(
                                   children: [
                                     CircleAvatar(
                                       radius: 20,
-                                      backgroundColor: const Color(0xFFE0F2F1),
+                                      backgroundColor: KivoraColors.primarySubtle,
                                       child: Text(
                                         record.memberName.split(' ').map((n) => n.isNotEmpty ? n[0] : '').join(''),
-                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                        style: TextStyle(
+                                            fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                                       ),
                                     ),
                                     const SizedBox(width: 14),
@@ -262,32 +236,32 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
                                               children: [
                                                 Text(
                                                   record.memberName,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 14,
                                                     fontWeight: FontWeight.bold,
-                                                    color: Color(0xFF0F172A),
+                                                    color: KivoraColors.textPrimary,
                                                     decoration: TextDecoration.underline,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 6),
-                                                const Icon(Icons.open_in_new, size: 13, color: Color(0xFF0D9488)),
+                                                Icon(Icons.open_in_new, size: 13, color: KivoraColors.primary),
                                               ],
                                             ),
                                             const SizedBox(height: 4),
                                             Row(
                                               children: [
-                                                const Icon(Icons.calendar_today, size: 12, color: Color(0xFF64748B)),
+                                                Icon(Icons.calendar_today, size: 12, color: KivoraColors.textMuted),
                                                 const SizedBox(width: 4),
                                                 Text(
                                                   _formatDate(record.signInTime),
-                                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                                  style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                                                 ),
                                                 const SizedBox(width: 10),
-                                                const Icon(Icons.verified_user, size: 12, color: Color(0xFF0D9488)),
+                                                Icon(Icons.verified_user, size: 12, color: KivoraColors.primary),
                                                 const SizedBox(width: 4),
                                                 Text(
                                                   record.verificationMethod,
-                                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                                  style: TextStyle(fontSize: 11.5, color: KivoraColors.textSecondary),
                                                 ),
                                               ],
                                             ),
@@ -300,19 +274,19 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFF1F5F9),
+                                        color: KivoraColors.surfaceMuted,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Row(
                                         children: [
-                                          const Icon(Icons.schedule, size: 13, color: Color(0xFF334155)),
+                                          Icon(Icons.schedule, size: 13, color: KivoraColors.textSecondary),
                                           const SizedBox(width: 4),
                                           Text(
                                             _formatTime(record.signInTime),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
-                                              color: Color(0xFF1E293B),
+                                              color: KivoraColors.textPrimary,
                                             ),
                                           ),
                                         ],
@@ -338,7 +312,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFF1F5F9),
+            color: isSelected ? KivoraColors.primary : KivoraColors.surfaceMuted,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
@@ -346,7 +320,7 @@ class _ManagerAttendanceLogsScreenState extends State<ManagerAttendanceLogsScree
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: isSelected ? Colors.white : const Color(0xFF64748B),
+              color: isSelected ? Colors.white : KivoraColors.textMuted,
             ),
             textAlign: TextAlign.center,
           ),

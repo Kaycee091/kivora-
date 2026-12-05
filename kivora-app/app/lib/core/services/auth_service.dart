@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'push_service.dart';
 import 'storage_service.dart';
 
 enum AppMode {
@@ -61,6 +62,25 @@ class AuthResult {
   }
 }
 
+/// Minimum password length, kept in sync with web/admin (email-verification.ts).
+const int kMinPasswordLength = 8;
+
+class ApiResponse {
+  final int statusCode;
+  final Map<String, dynamic> data;
+  const ApiResponse(this.statusCode, this.data);
+
+  bool get isSuccess => statusCode >= 200 && statusCode < 300;
+  String? get error => data['error'] as String?;
+}
+
+class ApiUnreachableException implements Exception {
+  final String message;
+  const ApiUnreachableException(this.message);
+  @override
+  String toString() => message;
+}
+
 class AuthService extends ChangeNotifier {
   static final AuthService _instance = AuthService._internal();
   factory AuthService() => _instance;
@@ -89,6 +109,9 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Runs the app on the in-memory store with no backend. Tests only: the app
+  /// itself always starts in live mode (see bootstrap.dart).
+  @visibleForTesting
   void switchToDemoMode() {
     _appMode = AppMode.demo;
     notifyListeners();
@@ -124,11 +147,16 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  /// The signed-in Supabase user, if any. Read-only: unlike
+  /// [checkSupabaseReady] it never changes the configured flag, so widgets can
+  /// call it while building.
   User? get currentSupabaseUser {
-    if (checkSupabaseReady()) {
+    if (!_isLiveBackendConfigured) return null;
+    try {
       return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   String? get currentUserId => currentSupabaseUser?.id;
@@ -149,33 +177,58 @@ class AuthService extends ChangeNotifier {
     _pendingPassword = password;
   }
 
+  /// POSTs JSON to the Kivora server (web/admin). When [authenticated] is true
+  /// the caller's Supabase access token is sent so the server can identify them;
+  /// the server never trusts a user id from the body.
+  ///
+  /// Throws [ApiUnreachableException] when the server cannot be reached at all,
+  /// so callers can decide whether a direct database fallback is appropriate.
+  Future<ApiResponse> postJson(
+    String path,
+    Map<String, dynamic> body, {
+    bool authenticated = false,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (authenticated) {
+      final token = checkSupabaseReady() ? Supabase.instance.client.auth.currentSession?.accessToken : null;
+      if (token == null) {
+        return const ApiResponse(401, {'error': 'Your session has expired. Please sign in again.'});
+      }
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    final http.Response response;
+    try {
+      response =
+          await http.post(Uri.parse('$apiBaseUrl$path'), headers: headers, body: jsonEncode(body)).timeout(timeout);
+    } on TimeoutException {
+      throw const ApiUnreachableException('The Kivora server took too long to respond. Please try again.');
+    } catch (e) {
+      throw ApiUnreachableException(
+          'Could not reach the Kivora server at $apiBaseUrl. Check your connection and try again.');
+    }
+
+    Map<String, dynamic> data = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } catch (_) {}
+    return ApiResponse(response.statusCode, data);
+  }
+
   Future<AuthResult> _postToEmailApi(String path, Map<String, String> body, String fallbackError) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$apiBaseUrl$path'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      Map<String, dynamic> data = {};
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) data = decoded;
-      } catch (_) {}
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
+      final response = await postJson(path, body);
+      if (response.isSuccess) {
         return AuthResult.success(
-          message: data['message'] as String?,
-          email: data['email'] as String? ?? body['email'],
+          message: response.data['message'] as String?,
+          email: response.data['email'] as String? ?? body['email'],
         );
       }
-      return AuthResult.failure(data['error'] as String? ?? fallbackError);
-    } on TimeoutException {
-      return AuthResult.failure('The email service took too long to respond. Please try again.');
-    } catch (e) {
-      return AuthResult.failure('Could not reach the Kivora email service at $apiBaseUrl: $e');
+      return AuthResult.failure(response.error ?? fallbackError);
+    } on ApiUnreachableException catch (e) {
+      return AuthResult.failure(e.message);
     }
   }
 
@@ -192,7 +245,7 @@ class AuthService extends ChangeNotifier {
       if (!checkSupabaseReady()) {
         return AuthResult.unconfigured(
           _liveInitError ??
-              'Email verification service is not configured: Live Supabase backend is not configured. Please supply SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY) or switch to Demo Mode.',
+              'Email verification service is not configured: Live Supabase backend is not configured. Please supply SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY).',
         );
       }
 
@@ -223,7 +276,7 @@ class AuthService extends ChangeNotifier {
       if (!checkSupabaseReady()) {
         return AuthResult.unconfigured(
           _liveInitError ??
-              'Cannot sign in in LIVE mode: Live Supabase backend is not configured. Please supply SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY) or switch to Demo Mode.',
+              'Cannot sign in in LIVE mode: Live Supabase backend is not configured. Please supply SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY).',
         );
       }
 
@@ -255,11 +308,71 @@ class AuthService extends ChangeNotifier {
     // 2. DEMO Mode
     if (password.length >= 6) {
       return AuthResult.success(
-        message: '[Demo Mode] Signed in successfully in demo mode',
+        message: 'Signed in successfully.',
         email: cleanEmail,
       );
     }
     return AuthResult.failure('Invalid demo password (must be at least 6 characters).');
+  }
+
+  /// True when [input] looks like a 6-digit member ID rather than an email.
+  static bool looksLikeMemberId(String input) => RegExp(r'^\d{6}$').hasMatch(input.trim());
+
+  /// Signs in with a member ID. The Kivora server maps the ID to the account
+  /// (the app never sees the email) and returns a normal Supabase session.
+  Future<AuthResult> signInWithMemberId({required String memberId, required String password}) async {
+    final id = memberId.trim();
+    if (!looksLikeMemberId(id)) return AuthResult.failure('Member ID must be 6 digits.');
+    if (!isLiveMode) {
+      return AuthResult.failure('Member ID sign-in needs the Kivora server.');
+    }
+    if (!checkSupabaseReady()) {
+      return AuthResult.unconfigured(_liveInitError ?? 'The app is not connected to the Kivora database.');
+    }
+    try {
+      final response = await postJson('/api/auth/sign-in-member-id', {'memberId': id, 'password': password});
+      if (!response.isSuccess) {
+        if (response.statusCode == 403) {
+          return AuthResult.failure(response.error ?? 'Please verify your email address before signing in.');
+        }
+        return AuthResult.failure(response.error ?? 'Incorrect member ID or password.');
+      }
+      final refresh = response.data['refresh_token'] as String?;
+      if (refresh == null) return AuthResult.failure('Sign-in failed. Please try again.');
+      final res = await Supabase.instance.client.auth.setSession(refresh);
+      final email = res.user?.email;
+      if (email == null) return AuthResult.failure('Sign-in failed. Please try again.');
+      notifyListeners();
+      return AuthResult.success(message: 'Signed in successfully', email: email);
+    } on ApiUnreachableException catch (e) {
+      return AuthResult.failure(e.message);
+    } on AuthException catch (e) {
+      return AuthResult.failure(e.message);
+    }
+  }
+
+  /// Emails a single-use code for resetting the app-lock PIN to the signed-in account.
+  Future<AuthResult> requestAppLockReset() async {
+    try {
+      final r = await postJson('/api/auth/app-lock-reset', const {}, authenticated: true);
+      return r.isSuccess
+          ? AuthResult.success(message: r.data['message'] as String?, email: currentUserEmail)
+          : AuthResult.failure(r.error ?? 'Could not send the code. Please try again.');
+    } on ApiUnreachableException catch (e) {
+      return AuthResult.failure(e.message);
+    }
+  }
+
+  /// Checks the emailed code; on success the app may let the user choose a new PIN.
+  Future<AuthResult> confirmAppLockReset(String code) async {
+    try {
+      final r = await postJson('/api/auth/app-lock-reset/confirm', {'code': code.trim()}, authenticated: true);
+      return r.isSuccess && r.data['verified'] == true
+          ? AuthResult.success(message: r.data['message'] as String?, email: currentUserEmail)
+          : AuthResult.failure(r.error ?? 'That code is not valid.');
+    } on ApiUnreachableException catch (e) {
+      return AuthResult.failure(e.message);
+    }
   }
 
   VoidCallback? _onSignOutCallback;
@@ -272,6 +385,8 @@ class AuthService extends ChangeNotifier {
   /// Sign out
   Future<void> signOut() async {
     if (checkSupabaseReady()) {
+      // Stop pushes to this phone while the session is still valid.
+      await PushService().unregister();
       try {
         await Supabase.instance.client.auth.signOut();
       } catch (_) {}
@@ -303,7 +418,7 @@ class AuthService extends ChangeNotifier {
     _demoOtpExpiresAt = DateTime.now().add(const Duration(minutes: 10));
 
     return AuthResult.success(
-      message: '[Demo Mode] Demo verification session initialized for $cleanEmail. Test OTP is 123456.',
+      message: 'Verification code sent to $cleanEmail.',
       email: cleanEmail,
     );
   }
@@ -312,7 +427,6 @@ class AuthService extends ChangeNotifier {
   Future<AuthResult> verifyOtp({
     required String email,
     required String token,
-    bool isDemoMode = false,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     final cleanToken = token.trim();
@@ -322,7 +436,7 @@ class AuthService extends ChangeNotifier {
     }
 
     // 1. LIVE Mode
-    if (isLiveMode && !isDemoMode) {
+    if (isLiveMode) {
       if (!checkSupabaseReady()) {
         return AuthResult.unconfigured(
           _liveInitError ?? 'Authentication backend is not configured to verify codes in LIVE mode.',
@@ -361,18 +475,17 @@ class AuthService extends ChangeNotifier {
         email: cleanEmail,
       );
     } else {
-      return AuthResult.failure('Invalid verification code. (In Demo Mode, the valid code is 123456)');
+      return AuthResult.failure('Invalid verification code.');
     }
   }
 
   /// Resend verification code
   Future<AuthResult> resendOtp({
     required String email,
-    bool isDemoMode = false,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
 
-    if (isLiveMode && !isDemoMode) {
+    if (isLiveMode) {
       if (!checkSupabaseReady()) {
         return AuthResult.unconfigured('Email delivery provider is not configured in LIVE mode.');
       }
@@ -387,8 +500,94 @@ class AuthService extends ChangeNotifier {
     _demoOtp = '123456';
     _demoOtpExpiresAt = DateTime.now().add(const Duration(minutes: 10));
     return AuthResult.success(
-      message: '[Demo Mode] A new demo verification code has been generated: 123456',
+      message: 'A new verification code has been sent.',
       email: cleanEmail,
     );
+  }
+
+  /// Request password reset email with 6-digit verification code
+  Future<AuthResult> requestPasswordReset(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      return AuthResult.failure('Please enter a valid email address.');
+    }
+
+    if (isLiveMode) {
+      return _postToEmailApi(
+        '/api/auth/password-reset',
+        {'email': cleanEmail},
+        'Failed to send password reset code.',
+      );
+    }
+
+    return AuthResult.success(
+      message: 'Password reset code sent.',
+      email: cleanEmail,
+    );
+  }
+
+  /// Confirm password reset with 6-digit code and new password
+  Future<AuthResult> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (code.trim().length != 6) {
+      return AuthResult.failure('Reset code must be 6 digits.');
+    }
+    if (newPassword.length < kMinPasswordLength) {
+      return AuthResult.failure('Password must be at least $kMinPasswordLength characters.');
+    }
+
+    if (isLiveMode) {
+      return _postToEmailApi(
+        '/api/auth/password-reset/confirm',
+        {
+          'email': cleanEmail,
+          'code': code.trim(),
+          'newPassword': newPassword,
+        },
+        'Failed to confirm password reset.',
+      );
+    }
+
+    return AuthResult.success(
+      message: 'Password successfully updated.',
+      email: cleanEmail,
+    );
+  }
+
+  /// Changes the signed-in user's password. The current password is checked
+  /// first so a borrowed, unlocked phone cannot be used to take over the account.
+  Future<AuthResult> changePassword({required String currentPassword, required String newPassword}) async {
+    if (newPassword.length < kMinPasswordLength) {
+      return AuthResult.failure('New password must be at least $kMinPasswordLength characters.');
+    }
+    if (newPassword == currentPassword) {
+      return AuthResult.failure('Choose a password different from your current one.');
+    }
+    if (!isLiveMode) {
+      return AuthResult.success(message: 'Password changed.');
+    }
+    if (!checkSupabaseReady()) return AuthResult.unconfigured('The live backend is not configured.');
+    final client = Supabase.instance.client;
+    final email = client.auth.currentUser?.email;
+    if (email == null) return AuthResult.failure('Please sign in again.');
+    try {
+      await client.auth.signInWithPassword(email: email, password: currentPassword);
+    } on AuthException {
+      return AuthResult.failure('Your current password is incorrect.');
+    } catch (_) {
+      return AuthResult.failure('Could not reach the server. Check your connection.');
+    }
+    try {
+      await client.auth.updateUser(UserAttributes(password: newPassword));
+      return AuthResult.success(message: 'Password updated.', email: email);
+    } on AuthException catch (e) {
+      return AuthResult.failure(e.message);
+    } catch (_) {
+      return AuthResult.failure('Could not update your password. Please try again.');
+    }
   }
 }

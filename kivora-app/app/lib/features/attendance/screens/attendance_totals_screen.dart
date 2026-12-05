@@ -1,8 +1,8 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class AttendanceTotalsScreen extends StatefulWidget {
   const AttendanceTotalsScreen({super.key});
@@ -28,54 +28,52 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
     _loadMetrics();
   }
 
+  /// Start of the selected period: this month, the current 4-month term
+  /// (Jan–Apr, May–Aug, Sep–Dec) or this year.
+  DateTime get _periodStart {
+    final now = DateTime.now();
+    return switch (_selectedPeriod) {
+      1 => DateTime(now.year, ((now.month - 1) ~/ 4) * 4 + 1),
+      2 => DateTime(now.year),
+      _ => DateTime(now.year, now.month),
+    };
+  }
+
   Future<void> _loadMetrics() async {
-    final userId = AuthService().currentUserId;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      int present = 0;
-      int absent = 0;
-      int half = 0;
-      int total = 0;
-
-      if (AuthService().isLiveMode && AuthService().checkSupabaseReady() && userId != null) {
-        final client = Supabase.instance.client;
-        final res = await client
-            .from('attendance_records')
-            .select('status, overall_verification_status, check_in_time')
-            .eq('user_id', userId);
-
-        final records = res as List;
-        total = records.length;
-        for (final row in records) {
-          final status = (row['status'] as String? ?? 'present').toLowerCase();
-          if (status == 'present') {
-            present++;
-          } else if (status == 'absent') {
-            absent++;
-          } else if (status == 'half_day' || status == 'late') {
-            half++;
-          }
-        }
-      } else {
-        // Compute from in-memory records
-        final records = KivoraService().attendanceRecords.where((r) => userId == null || r.memberId == userId).toList();
-        total = records.length;
-        present = records.length; // all verified sign-ins are present
+      final from = _periodStart;
+      final records = (await KivoraService().fetchAttendance(mineOnly: true, limit: 2000))
+          .where((r) => !r.signInTime.toLocal().isBefore(from))
+          .toList();
+      // A day counts once: present if any record that day was present or late.
+      final byDay = <DateTime, List<String>>{};
+      for (final r in records) {
+        final t = r.signInTime.toLocal();
+        byDay.putIfAbsent(DateTime(t.year, t.month, t.day), () => []).add(r.status);
       }
-
-      final rate = total > 0 ? (present / total) : 0.0;
-
+      var present = 0, absent = 0, half = 0;
+      for (final statuses in byDay.values) {
+        if (statuses.any((x) => x == 'present' || x == 'late' || x == 'needs_review')) {
+          present++;
+        } else if (statuses.contains('half_day')) {
+          half++;
+        } else if (statuses.contains('absent')) {
+          absent++;
+        }
+      }
+      final counted = present + absent + half;
       if (mounted) {
         setState(() {
           _daysPresent = present;
           _daysAbsent = absent;
           _halfDays = half;
-          _totalSessions = total;
-          _attendanceRate = rate;
+          _totalSessions = records.length;
+          _attendanceRate = counted > 0 ? (present + half * 0.5) / counted : 0.0;
           _isLoading = false;
         });
       }
@@ -83,7 +81,7 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Could not calculate attendance totals: $e';
+          _errorMessage = e is StateError ? e.message : 'Could not calculate attendance totals. Check your connection.';
         });
       }
     }
@@ -94,22 +92,22 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
     final pctString = '${(_attendanceRate * 100).round()}%';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Attendance Totals',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Attendance Totals'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF0D9488)))
+          ? Center(child: CircularProgressIndicator(color: KivoraColors.primary))
           : _errorMessage != null
               ? Center(
                   child: Padding(
@@ -117,20 +115,20 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.cloud_off, size: 48, color: Color(0xFFEF4444)),
+                        Icon(Icons.cloud_off, size: 48, color: KivoraColors.error),
                         const SizedBox(height: 12),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           onPressed: _loadMetrics,
                           icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('Retry Connection'),
+                          label: Text(tr('Retry Connection')),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0D9488),
+                            backgroundColor: KivoraColors.primary,
                             foregroundColor: Colors.white,
                           ),
                         ),
@@ -146,20 +144,26 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: KivoraColors.surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: KivoraColors.border),
                         ),
                         child: Row(
                           children: [
                             CircleAvatar(
                               radius: 22,
-                              backgroundColor: const Color(0xFFE0F2F1),
+                              backgroundColor: KivoraColors.primarySubtle,
                               child: Text(
                                 KivoraService().currentUserName.isNotEmpty
-                                    ? KivoraService().currentUserName.split(' ').map((s) => s.isNotEmpty ? s[0] : '').take(2).join('').toUpperCase()
+                                    ? KivoraService()
+                                        .currentUserName
+                                        .split(' ')
+                                        .map((s) => s.isNotEmpty ? s[0] : '')
+                                        .take(2)
+                                        .join('')
+                                        .toUpperCase()
                                     : 'M',
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.primary),
                               ),
                             ),
                             const SizedBox(width: 14),
@@ -171,12 +175,13 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                                     KivoraService().currentUserName.isNotEmpty
                                         ? KivoraService().currentUserName
                                         : 'Member',
-                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                    style: TextStyle(
+                                        fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     '${KivoraService().currentRole.toUpperCase()} • ${KivoraService().currentBranch?.name ?? "Branch"}',
-                                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
+                                    style: TextStyle(fontSize: 11, color: KivoraColors.textMuted, height: 1.3),
                                   ),
                                 ],
                               ),
@@ -204,9 +209,9 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                       Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: KivoraColors.surface,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: KivoraColors.border),
                         ),
                         child: Column(
                           children: [
@@ -222,8 +227,8 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                                     child: CircularProgressIndicator(
                                       value: _attendanceRate > 0 ? _attendanceRate : 0.001,
                                       strokeWidth: 12,
-                                      backgroundColor: const Color(0xFFE2E8F0),
-                                      color: const Color(0xFF0D9488),
+                                      backgroundColor: KivoraColors.border,
+                                      color: KivoraColors.primary,
                                     ),
                                   ),
                                   Column(
@@ -231,15 +236,16 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                                     children: [
                                       Text(
                                         pctString,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 28,
                                           fontWeight: FontWeight.w800,
-                                          color: Color(0xFF0F172A),
+                                          color: KivoraColors.textPrimary,
                                         ),
                                       ),
-                                      const Text(
-                                        'Attendance Rate',
-                                        style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                      Text(
+                                        tr('Attendance Rate'),
+                                        style: TextStyle(
+                                            fontSize: 10, color: KivoraColors.textMuted, fontWeight: FontWeight.w600),
                                       ),
                                     ],
                                   ),
@@ -253,9 +259,9 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceAround,
                               children: [
-                                _buildLegendItem('$_daysPresent', 'Days Present', const Color(0xFF059669)),
-                                _buildLegendItem('$_daysAbsent', 'Days Absent', const Color(0xFFEF4444)),
-                                _buildLegendItem('$_halfDays', 'Half Day', const Color(0xFFF59E0B)),
+                                _buildLegendItem('$_daysPresent', 'Days Present', KivoraColors.success),
+                                _buildLegendItem('$_daysAbsent', 'Days Absent', KivoraColors.error),
+                                _buildLegendItem('$_halfDays', 'Half Day', KivoraColors.warning),
                               ],
                             ),
                           ],
@@ -268,9 +274,9 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: KivoraColors.surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: KivoraColors.border),
                         ),
                         child: Row(
                           children: [
@@ -278,22 +284,23 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF0FDFA),
+                                color: KivoraColors.primarySubtle,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(Icons.class_outlined, color: Color(0xFF0D9488)),
+                              child: Icon(Icons.class_outlined, color: KivoraColors.primary),
                             ),
                             const SizedBox(width: 16),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Total Sessions',
-                                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                Text(
+                                  tr('Total Sessions'),
+                                  style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                                 ),
                                 Text(
                                   '$_totalSessions',
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                  style: TextStyle(
+                                      fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                 ),
                               ],
                             ),
@@ -310,13 +317,16 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
     final isSelected = _selectedPeriod == index;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _selectedPeriod = index),
+        onTap: () {
+          setState(() => _selectedPeriod = index);
+          _loadMetrics();
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF0D9488) : Colors.white,
+            color: isSelected ? KivoraColors.primary : KivoraColors.surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFE2E8F0)),
+            border: Border.all(color: isSelected ? KivoraColors.primary : KivoraColors.border),
           ),
           child: Text(
             title,
@@ -324,7 +334,7 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: isSelected ? Colors.white : const Color(0xFF64748B),
+              color: isSelected ? Colors.white : KivoraColors.textMuted,
             ),
           ),
         ),
@@ -337,7 +347,7 @@ class _AttendanceTotalsScreenState extends State<AttendanceTotalsScreen> {
       children: [
         Text(count, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+        Text(label, style: TextStyle(fontSize: 11, color: KivoraColors.textMuted)),
       ],
     );
   }

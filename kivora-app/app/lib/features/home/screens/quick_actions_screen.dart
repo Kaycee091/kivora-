@@ -1,5 +1,7 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class QuickActionsScreen extends StatelessWidget {
   const QuickActionsScreen({super.key});
@@ -10,13 +12,13 @@ class QuickActionsScreen extends StatelessWidget {
       {
         'title': 'Check In',
         'icon': Icons.fingerprint,
-        'color': const Color(0xFF0D9488),
+        'color': KivoraColors.primary,
         'route': '/member/attendance/check-in',
       },
       {
         'title': 'My Schedule',
         'icon': Icons.calendar_month_outlined,
-        'color': const Color(0xFF0F766E),
+        'color': KivoraColors.primaryDark,
         'route': '/member/schedule',
       },
       {
@@ -26,10 +28,10 @@ class QuickActionsScreen extends StatelessWidget {
         'route': '/member/attendance/history',
       },
       {
-        'title': 'Request Leave',
-        'icon': Icons.event_note_outlined,
-        'color': const Color(0xFF0D9488),
-        'route': '/member/requests/leave/new',
+        'title': 'My Requests',
+        'icon': Icons.edit_calendar_outlined,
+        'color': KivoraColors.primary,
+        'route': '/member/requests',
       },
       {
         'title': 'Report Issue',
@@ -40,26 +42,26 @@ class QuickActionsScreen extends StatelessWidget {
       {
         'title': 'Contact Support',
         'icon': Icons.support_agent_outlined,
-        'color': const Color(0xFF0284C7),
+        'color': KivoraColors.info,
         'route': '/member/settings/help',
       },
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Quick Actions',
+        title: Text(
+          tr('Quick Actions'),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: KivoraColors.textPrimary,
           ),
         ),
         centerTitle: true,
@@ -85,9 +87,9 @@ class QuickActionsScreen extends StatelessWidget {
                   onTap: () => context.push(item['route'] as String),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: KivoraColors.surface,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: KivoraColors.border),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.02),
@@ -115,10 +117,10 @@ class QuickActionsScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         Text(
                           item['title'] as String,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E293B),
+                            color: KivoraColors.textPrimary,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -135,9 +137,9 @@ class QuickActionsScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDFA),
+                color: KivoraColors.primarySubtle,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFCCFBF1)),
+                border: Border.all(color: KivoraColors.primaryLight),
               ),
               child: Column(
                 children: [
@@ -147,27 +149,27 @@ class QuickActionsScreen extends StatelessWidget {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0D9488).withOpacity(0.15),
+                          color: KivoraColors.primary.withOpacity(0.15),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.help_outline, color: Color(0xFF0D9488), size: 22),
+                        child: Icon(Icons.help_outline, color: KivoraColors.primary, size: 22),
                       ),
                       const SizedBox(width: 14),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Need help?',
+                              tr('Need help?'),
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F766E),
+                                color: KivoraColors.primaryDark,
                               ),
                             ),
                             Text(
-                              'Our support team is here to assist you.',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              tr('Our support team is here to assist you.'),
+                              style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                             ),
                           ],
                         ),
@@ -181,15 +183,15 @@ class QuickActionsScreen extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () => context.push('/member/settings/help'),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFF0D9488)),
+                        side: BorderSide(color: KivoraColors.primary),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      child: const Text(
-                        'Contact Support',
+                      child: Text(
+                        tr('Contact Support'),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0D9488),
+                          color: KivoraColors.primary,
                         ),
                       ),
                     ),

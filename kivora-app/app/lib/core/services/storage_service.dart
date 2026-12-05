@@ -41,9 +41,9 @@ class StorageService {
     if (_isTestEnvironment) return;
     try {
       await _storage.write(key: key, value: value).timeout(
-        const Duration(seconds: 2),
-        onTimeout: () => debugPrint('StorageService write timed out for key "$key" (using memory cache).'),
-      );
+            const Duration(seconds: 2),
+            onTimeout: () => debugPrint('StorageService write timed out for key "$key" (using memory cache).'),
+          );
     } catch (e) {
       // Platform channels may not be available in flutter_test or unsupported web wasm;
       // memory cache preserves state for the active runtime.
@@ -58,9 +58,9 @@ class StorageService {
     if (_isTestEnvironment) return null;
     try {
       final value = await _storage.read(key: key).timeout(
-        const Duration(seconds: 2),
-        onTimeout: () => null,
-      );
+            const Duration(seconds: 2),
+            onTimeout: () => null,
+          );
       if (value != null) {
         _memoryCache[key] = value;
       }

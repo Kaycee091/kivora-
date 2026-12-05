@@ -1,15 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/kivora_service.dart';
+import 'core/services/preferences_service.dart';
+import 'core/services/push_service.dart';
 import 'app.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Check explicit mode parameter: 'live' (default) or 'demo'
-  const appModeParam = String.fromEnvironment('APP_MODE', defaultValue: 'live');
 
   // Supabase URL resolution: checks SUPABASE_URL, FLUTTER_APP_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_URL
   const rawUrl = String.fromEnvironment('SUPABASE_URL');
@@ -17,11 +17,8 @@ Future<void> bootstrap() async {
   const rawNextUrl = String.fromEnvironment('NEXT_PUBLIC_SUPABASE_URL');
   const fallbackUrl = 'https://bbgecpfqfoqlmzzbfeyu.supabase.co';
 
-  const supabaseUrl = rawUrl != ''
-      ? rawUrl
-      : (rawFlutterUrl != ''
-          ? rawFlutterUrl
-          : (rawNextUrl != '' ? rawNextUrl : fallbackUrl));
+  const supabaseUrl =
+      rawUrl != '' ? rawUrl : (rawFlutterUrl != '' ? rawFlutterUrl : (rawNextUrl != '' ? rawNextUrl : fallbackUrl));
 
   // Supabase Key resolution: accepts SUPABASE_PUBLISHABLE_KEY or SUPABASE_ANON_KEY
   // (also accepts FLUTTER_APP_SUPABASE_ANON_KEY and NEXT_PUBLIC_SUPABASE_ANON_KEY)
@@ -35,42 +32,38 @@ Future<void> bootstrap() async {
       ? rawPublishableKey
       : (rawAnonKey != ''
           ? rawAnonKey
-          : (rawFlutterAnonKey != ''
-              ? rawFlutterAnonKey
-              : (rawNextAnonKey != '' ? rawNextAnonKey : fallbackAnonKey)));
+          : (rawFlutterAnonKey != '' ? rawFlutterAnonKey : (rawNextAnonKey != '' ? rawNextAnonKey : fallbackAnonKey)));
 
-  if (appModeParam.toLowerCase() == 'demo') {
-    AuthService().setAppMode(AppMode.demo);
-    AuthService().setLiveBackendConfigured(false);
-    KivoraService().initializeDemoMode();
-    debugPrint('[Kivora] Running in explicit DEMO MODE with isolated sample data.');
-  } else {
-    // Explicit LIVE Mode
-    AuthService().setAppMode(AppMode.live);
-    if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-      try {
-        await Supabase.initialize(
-          url: supabaseUrl,
-          anonKey: supabaseAnonKey,
-        );
-        AuthService().setLiveBackendConfigured(true);
-        debugPrint('[Kivora] Supabase live backend initialized successfully for project: bbgecpfqfoqlmzzbfeyu ($supabaseUrl).');
-      } catch (e) {
-        AuthService().setLiveBackendConfigured(false);
-        AuthService().setLiveInitError('Failed to connect to Supabase database: $e');
-        debugPrint('[Kivora] Supabase connection failed in LIVE mode: $e');
-      }
-    } else {
-      AuthService().setLiveBackendConfigured(false);
-      AuthService().setLiveInitError(
-        'Supabase credentials (SUPABASE_URL and SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEY) are not configured via --dart-define.',
+  // The app always runs against the live Supabase backend.
+  AuthService().setAppMode(AppMode.live);
+  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
+    try {
+      await Supabase.initialize(
+        url: supabaseUrl,
+        anonKey: supabaseAnonKey,
       );
-      debugPrint('[Kivora] Live mode active but credentials not configured.');
+      AuthService().setLiveBackendConfigured(true);
+      // Phone push notifications (Android now; iOS once its Firebase file is added).
+      unawaited(PushService().start());
+      debugPrint(
+          '[Kivora] Supabase live backend initialized successfully for project: bbgecpfqfoqlmzzbfeyu ($supabaseUrl).');
+    } catch (e) {
+      AuthService().setLiveBackendConfigured(false);
+      AuthService().setLiveInitError('Failed to connect to Supabase database: $e');
+      debugPrint('[Kivora] Supabase connection failed in LIVE mode: $e');
     }
-
-    // In LIVE mode, start with zero mock data
-    KivoraService().initializeLiveMode();
+  } else {
+    AuthService().setLiveBackendConfigured(false);
+    AuthService().setLiveInitError(
+      'Supabase credentials (SUPABASE_URL and SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEY) are not configured via --dart-define.',
+    );
+    debugPrint('[Kivora] Live mode active but credentials not configured.');
   }
+
+  await PreferencesService().load();
+
+  // In LIVE mode, start with zero mock data
+  KivoraService().initializeLiveMode();
 
   // Restore any persisted draft or session
   try {

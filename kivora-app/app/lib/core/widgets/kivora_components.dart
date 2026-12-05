@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/strings.dart';
 import '../theme/kivora_theme.dart';
 
 /// Primary / Outline action button with pill shape matching design references
@@ -25,7 +26,7 @@ class KivoraButton extends StatelessWidget {
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(52),
-          side: const BorderSide(color: KivoraColors.primary, width: 1.5),
+          side: BorderSide(color: KivoraColors.primary, width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
           ),
@@ -41,8 +42,8 @@ class KivoraButton extends StatelessWidget {
                 children: [
                   if (icon != null) ...[icon!, const SizedBox(width: 8)],
                   Text(
-                    text,
-                    style: const TextStyle(
+                    tr(text),
+                    style: TextStyle(
                       color: KivoraColors.primary,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -64,7 +65,7 @@ class KivoraButton extends StatelessWidget {
           : Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(text),
+                Text(tr(text)),
                 if (icon != null) ...[const SizedBox(width: 8), icon!],
               ],
             ),
@@ -134,7 +135,7 @@ class KivoraVerificationItem extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-  final String status; // 'ready', 'verifying', 'passed', 'failed'
+  final String status; // 'ready', 'verifying', 'passed', 'failed', 'unavailable', 'review'
 
   const KivoraVerificationItem({
     super.key,
@@ -148,24 +149,28 @@ class KivoraVerificationItem extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget trailing;
     if (status == 'verifying') {
-      trailing = const SizedBox(
+      trailing = SizedBox(
         width: 18,
         height: 18,
         child: CircularProgressIndicator(strokeWidth: 2, color: KivoraColors.primary),
       );
     } else if (status == 'passed') {
-      trailing = const Icon(Icons.check_circle, color: KivoraColors.success, size: 22);
+      trailing = Icon(Icons.check_circle, color: KivoraColors.success, size: 22);
     } else if (status == 'failed') {
-      trailing = const Icon(Icons.cancel, color: KivoraColors.error, size: 22);
+      trailing = Icon(Icons.cancel, color: KivoraColors.error, size: 22);
+    } else if (status == 'unavailable') {
+      trailing = Icon(Icons.remove_circle_outline, color: KivoraColors.textMuted, size: 22);
+    } else if (status == 'review') {
+      trailing = Icon(Icons.error_outline, color: KivoraColors.warning, size: 22);
     } else {
-      trailing = const Icon(Icons.check_circle_outline, color: KivoraColors.textMuted, size: 22);
+      trailing = Icon(Icons.check_circle_outline, color: KivoraColors.textMuted, size: 22);
     }
 
     return Container(
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: KivoraColors.border),
       ),
@@ -185,8 +190,8 @@ class KivoraVerificationItem extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
-                  style: const TextStyle(
+                  tr(title),
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: KivoraColors.textPrimary,
@@ -195,7 +200,7 @@ class KivoraVerificationItem extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     color: KivoraColors.textSecondary,
                   ),

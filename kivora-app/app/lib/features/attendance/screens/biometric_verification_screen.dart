@@ -1,6 +1,14 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/device_verification.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_components.dart';
+import '../../../core/widgets/kivora_states.dart';
 
+/// Biometric verification (M11): runs the device's fingerprint check (face unlock is not used).
+/// No biometric data leaves the device; only the yes/no outcome is used when
+/// attendance is recorded.
 class BiometricVerificationScreen extends StatefulWidget {
   const BiometricVerificationScreen({super.key});
 
@@ -8,144 +16,75 @@ class BiometricVerificationScreen extends StatefulWidget {
   State<BiometricVerificationScreen> createState() => _BiometricVerificationScreenState();
 }
 
-class _BiometricVerificationScreenState extends State<BiometricVerificationScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animController;
-  bool _isSuccess = false;
+class _BiometricVerificationScreenState extends State<BiometricVerificationScreen> {
+  bool _busy = false;
+  BiometricCheck? _check;
 
-  @override
-  void initState() {
-    super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-
-    // Simulate biometric check then navigate to verification result
-    Future.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) {
-        setState(() => _isSuccess = true);
-        Future.delayed(const Duration(milliseconds: 600), () {
-          if (mounted) {
-            context.go(
-              '/member/attendance/result',
-              extra: {'isSuccess': true, 'status': 'PASSED'},
-            );
-          }
-        });
-      }
+  Future<void> _run() async {
+    setState(() => _busy = true);
+    final check = await DeviceVerification.verifyBiometric(reason: 'Confirm it\'s you');
+    if (!mounted) return;
+    setState(() {
+      _check = check;
+      _busy = false;
     });
   }
 
   @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final v = _check?.verified;
+    final status = _busy
+        ? 'verifying'
+        : _check == null
+            ? 'ready'
+            : v == true
+                ? 'passed'
+                : v == false
+                    ? 'failed'
+                    : 'unavailable';
+    final subtitle =
+        _busy ? 'Follow the prompt on your device' : _check?.detail ?? 'Tap "Verify" to use your fingerprint';
+
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Biometric Verification',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(),
-              // Prominent Fingerprint graphic
-              Center(
-                child: AnimatedBuilder(
-                  animation: _animController,
-                  builder: (context, child) {
-                    return Container(
-                      width: 140,
-                      height: 140,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFF0D9488).withOpacity(0.08 + (_animController.value * 0.12)),
-                        border: Border.all(
-                          color: _isSuccess ? const Color(0xFF10B981) : const Color(0xFF0D9488),
-                          width: 3,
-                        ),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          _isSuccess ? Icons.check_circle : Icons.fingerprint,
-                          size: 72,
-                          color: _isSuccess ? const Color(0xFF10B981) : const Color(0xFF0F766E),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 36),
-              Text(
-                _isSuccess ? 'Fingerprint Recognized!' : 'Place your finger on the sensor',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Make sure your finger is clean and\nproperly placed on the scanner.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 36),
-              // Linear Progress Indicator
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: 180,
-                  height: 6,
-                  child: LinearProgressIndicator(
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    color: _isSuccess ? const Color(0xFF10B981) : const Color(0xFF0D9488),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: OutlinedButton(
-                  onPressed: () => context.pop(),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                  ),
-                ),
-              ),
-            ],
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Biometric Verification',
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/attendance/check-in')),
+      body: ListView(padding: const EdgeInsets.all(24), children: [
+        Center(
+          child: Container(
+            width: 140,
+            height: 140,
+            decoration: BoxDecoration(
+              color: KivoraColors.primarySubtle,
+              shape: BoxShape.circle,
+              border: Border.all(color: KivoraColors.primaryLight, width: 3),
+            ),
+            child: Icon(Icons.fingerprint, size: 80, color: KivoraColors.primary),
           ),
         ),
-      ),
+        const SizedBox(height: 24),
+        KivoraVerificationItem(title: 'Biometric', subtitle: subtitle, icon: Icons.fingerprint, status: status),
+        if (v == null && _check != null)
+          Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              tr('You can still check in; the record will show biometric as unavailable.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary),
+            ),
+          ),
+        const SizedBox(height: 24),
+        KivoraButton(
+            text: v == null || v == false ? 'Verify' : 'Verify again',
+            isLoading: _busy,
+            onPressed: _busy ? null : _run),
+        const SizedBox(height: 12),
+        KivoraButton(
+          text: 'Continue to check-in',
+          isOutline: true,
+          onPressed: () => context.go('/member/attendance/check-in'),
+        ),
+      ]),
     );
   }
 }

@@ -1,8 +1,10 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class AttendanceHistoryScreen extends StatefulWidget {
   const AttendanceHistoryScreen({super.key});
@@ -23,7 +25,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   }
 
   Future<void> _loadAttendanceHistory() async {
-    final userId = AuthService().currentUserId;
+    final userId = AuthService().currentUserId ?? KivoraService().currentUserId;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -32,18 +34,19 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     try {
       final List<Map<String, dynamic>> items = [];
 
-      if (AuthService().isLiveMode && AuthService().checkSupabaseReady() && userId != null) {
+      if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
         final client = Supabase.instance.client;
         final res = await client
             .from('attendance_records')
-            .select('id, check_in_time, check_out_time, status, overall_verification_status, schedule_sessions(id, title, start_time, end_time)')
+            .select(
+                'id, check_in_time, check_out_time, status, overall_verification_status, schedule_sessions(id, title, start_time, end_time)')
             .eq('user_id', userId)
             .order('check_in_time', ascending: false);
 
         for (final row in (res as List)) {
           final session = row['schedule_sessions'] as Map<String, dynamic>?;
           final title = session?['title'] as String? ?? 'Verified Session';
-          final checkIn = DateTime.tryParse(row['check_in_time']?.toString() ?? '');
+          final checkIn = DateTime.tryParse(row['check_in_time']?.toString() ?? '')?.toLocal();
           final timeStr = checkIn != null ? _formatRecordTime(checkIn) : 'Recorded';
           final status = (row['status']?.toString() ?? 'present').toUpperCase();
 
@@ -58,7 +61,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       }
 
       // Also incorporate in-memory records from this active session for the authenticated user
-      final localRecords = KivoraService().attendanceRecords.where((r) => userId == null || r.memberId == userId).toList();
+      final localRecords = KivoraService().attendanceRecords.where((r) => r.memberId == userId).toList();
       for (final rec in localRecords) {
         if (!items.any((i) => i['id'] == rec.id)) {
           final hour = rec.signInTime.hour % 12 == 0 ? 12 : rec.signInTime.hour % 12;
@@ -68,8 +71,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
             'id': rec.id,
             'title': 'Session Check-In',
             'time': '$hour:$min $ampm (${rec.verificationMethod})',
-            'status': 'Present',
-            'isVerified': true,
+            'status': rec.status == 'late' ? 'Late' : 'Present',
+            'isVerified': rec.verificationStatus == 'passed',
           });
         }
       }
@@ -85,7 +88,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load attendance records: $e';
+          _errorMessage = 'Could not load your attendance records. Please try again.';
         });
       }
     }
@@ -109,28 +112,28 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     final percentage = totalCount > 0 ? ((presentCount / totalCount) * 100).round() : 0;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: KivoraColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Attendance History',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Attendance History'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.calendar_month, color: Color(0xFF64748B)),
+            icon: Icon(Icons.calendar_month, color: KivoraColors.textMuted),
             onPressed: () => context.push('/member/schedule'),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF0D9488)))
+          ? Center(child: CircularProgressIndicator(color: KivoraColors.primary))
           : _errorMessage != null
               ? Center(
                   child: Padding(
@@ -138,20 +141,20 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.cloud_off, size: 48, color: Color(0xFFEF4444)),
+                        Icon(Icons.cloud_off, size: 48, color: KivoraColors.error),
                         const SizedBox(height: 12),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           onPressed: _loadAttendanceHistory,
                           icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('Retry Connection'),
+                          label: Text(tr('Retry Connection')),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0D9488),
+                            backgroundColor: KivoraColors.primary,
                             foregroundColor: Colors.white,
                           ),
                         ),
@@ -161,25 +164,26 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                 )
               : RefreshIndicator(
                   onRefresh: _loadAttendanceHistory,
-                  color: const Color(0xFF0D9488),
+                  color: KivoraColors.primary,
                   child: _sessions.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
+                          children: [
                             SizedBox(height: 120),
                             Center(
                               child: Column(
                                 children: [
-                                  Icon(Icons.event_busy, size: 48, color: Color(0xFF94A3B8)),
+                                  Icon(Icons.event_busy, size: 48, color: KivoraColors.textMuted),
                                   SizedBox(height: 12),
                                   Text(
-                                    'No attendance records found',
-                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                    tr('No attendance records found'),
+                                    style: TextStyle(
+                                        fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                                   ),
                                   SizedBox(height: 6),
                                   Text(
-                                    'Your check-in records will appear here after verification.',
-                                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                    tr('Your check-in records will appear here after verification.'),
+                                    style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                                   ),
                                 ],
                               ),
@@ -195,35 +199,35 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: KivoraColors.surface,
                                   borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: KivoraColors.border),
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Icon(Icons.chevron_left, color: Color(0xFF64748B)),
+                                    Icon(Icons.chevron_left, color: KivoraColors.textMuted),
                                     Text(
                                       dateDisplay,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFF0F172A),
+                                        color: KivoraColors.textPrimary,
                                       ),
                                     ),
-                                    const Icon(Icons.chevron_right, color: Color(0xFF64748B)),
+                                    Icon(Icons.chevron_right, color: KivoraColors.textMuted),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFECFDF5),
+                                        color: KivoraColors.successSurface,
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
                                         '$percentage%',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF059669),
+                                          color: KivoraColors.success,
                                         ),
                                       ),
                                     ),
@@ -248,9 +252,9 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.all(16),
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: KivoraColors.surface,
                                         borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                                        border: Border.all(color: KivoraColors.border),
                                       ),
                                       child: Row(
                                         children: [
@@ -258,10 +262,11 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                             width: 44,
                                             height: 44,
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFF0FDFA),
+                                              color: KivoraColors.primarySubtle,
                                               borderRadius: BorderRadius.circular(12),
                                             ),
-                                            child: const Icon(Icons.calendar_today_outlined, color: Color(0xFF0D9488), size: 20),
+                                            child: Icon(Icons.calendar_today_outlined,
+                                                color: KivoraColors.primary, size: 20),
                                           ),
                                           const SizedBox(width: 14),
                                           Expanded(
@@ -270,16 +275,16 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                               children: [
                                                 Text(
                                                   s['title'] as String,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 14,
                                                     fontWeight: FontWeight.bold,
-                                                    color: Color(0xFF0F172A),
+                                                    color: KivoraColors.textPrimary,
                                                   ),
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   s['time'] as String,
-                                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                                  style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
                                                 ),
                                               ],
                                             ),
@@ -287,7 +292,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                             decoration: BoxDecoration(
-                                              color: isPresent ? const Color(0xFFECFDF5) : const Color(0xFFFEF3C7),
+                                              color:
+                                                  isPresent ? KivoraColors.successSurface : KivoraColors.warningSurface,
                                               borderRadius: BorderRadius.circular(20),
                                             ),
                                             child: Text(
@@ -295,7 +301,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.bold,
-                                                color: isPresent ? const Color(0xFF059669) : const Color(0xFFD97706),
+                                                color: isPresent ? KivoraColors.success : KivoraColors.warning,
                                               ),
                                             ),
                                           ),
@@ -312,9 +318,9 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                               Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: KivoraColors.surface,
                                   borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: KivoraColors.border),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,13 +328,17 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text(
-                                          'Session Progress',
-                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                        Text(
+                                          tr('Session Progress'),
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: KivoraColors.textPrimary),
                                         ),
                                         Text(
                                           '$presentCount/$totalCount Sessions',
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                          style: TextStyle(
+                                              fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                                         ),
                                       ],
                                     ),
@@ -338,8 +348,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                                       child: LinearProgressIndicator(
                                         value: totalCount > 0 ? (presentCount / totalCount).clamp(0.0, 1.0) : 0.0,
                                         minHeight: 8,
-                                        backgroundColor: const Color(0xFFE2E8F0),
-                                        color: const Color(0xFF0D9488),
+                                        backgroundColor: KivoraColors.border,
+                                        color: KivoraColors.primary,
                                       ),
                                     ),
                                   ],

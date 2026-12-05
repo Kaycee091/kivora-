@@ -1,17 +1,17 @@
+import '../../../core/l10n/strings.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   final String email;
-  final bool isDemoMode;
 
   const EmailVerificationScreen({
     super.key,
     required this.email,
-    this.isDemoMode = false,
   });
 
   @override
@@ -88,7 +88,6 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       final result = await AuthService().verifyOtp(
         email: widget.email,
         token: code,
-        isDemoMode: widget.isDemoMode,
       );
 
       if (!mounted) return;
@@ -96,7 +95,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
       if (result.isSuccess) {
         // Live mode without a session (e.g. app reloaded mid-signup): verified, but must sign in.
-        if (AuthService().isLiveMode && !widget.isDemoMode && AuthService().currentSupabaseUser == null) {
+        if (AuthService().isLiveMode && AuthService().currentSupabaseUser == null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(result.successMessage ?? 'Email verified. Please sign in.')),
           );
@@ -136,7 +135,6 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
     final result = await AuthService().resendOtp(
       email: widget.email,
-      isDemoMode: widget.isDemoMode,
     );
 
     if (!mounted) return;
@@ -160,33 +158,34 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Widget build(BuildContext context) {
     if (widget.email.isEmpty) {
       return Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.mark_email_unread_outlined, size: 64, color: Color(0xFFDC2626)),
+                Icon(Icons.mark_email_unread_outlined, size: 64, color: KivoraColors.error),
                 const SizedBox(height: 16),
-                const Text(
-                  'No Email Address Found',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                Text(
+                  tr('No Email Address Found'),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'No destination email was provided for verification. Please register your account with a valid email.',
+                Text(
+                  tr('No destination email was provided for verification. Please register your account with a valid email.'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                  style: TextStyle(color: KivoraColors.textMuted, fontSize: 14),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: () => context.go('/auth/register'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   ),
-                  child: const Text('Back to Registration', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: Text(tr('Back to Registration'),
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -196,12 +195,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () => context.go('/auth/register'),
         ),
       ),
@@ -216,8 +215,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               Container(
                 width: 88,
                 height: 88,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE0F2F1),
+                decoration: BoxDecoration(
+                  color: KivoraColors.primarySubtle,
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -225,7 +224,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     width: 52,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0F766E),
+                      color: KivoraColors.primaryDark,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
@@ -237,12 +236,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Verify your email address',
+              Text(
+                tr('Verify your email address'),
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: KivoraColors.textPrimary,
                   letterSpacing: -0.5,
                 ),
                 textAlign: TextAlign.center,
@@ -250,39 +249,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               const SizedBox(height: 12),
               Text(
                 "We've sent a 6-digit verification code to\n${widget.email}",
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF64748B),
+                  color: KivoraColors.textMuted,
                   height: 1.4,
                   fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
               ),
-
-              if (widget.isDemoMode) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.info_outline, size: 18, color: Color(0xFFD97706)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Demo Mode (Offline Preview): Real email delivery is disabled. Test code is 123456.',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 32),
               // 6 Digit input boxes
@@ -298,23 +272,23 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       maxLength: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: KivoraColors.textPrimary,
                       ),
                       decoration: InputDecoration(
                         counterText: '',
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: KivoraColors.background,
                         contentPadding: EdgeInsets.zero,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          borderSide: BorderSide(color: KivoraColors.border),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF0D9488), width: 2),
+                          borderSide: BorderSide(color: KivoraColors.primary, width: 2),
                         ),
                       ),
                       onChanged: (val) => _onDigitChanged(index, val),
@@ -328,19 +302,19 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: KivoraColors.errorSurface,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFFCA5A5)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline, size: 16, color: Color(0xFFDC2626)),
+                      Icon(Icons.error_outline, size: 16, color: KivoraColors.error),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           _errorMessage!,
-                          style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.error, fontWeight: FontWeight.w500),
                         ),
                       ),
                     ],
@@ -352,28 +326,28 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     "Didn't receive the code? ",
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 13, color: KivoraColors.textMuted),
                   ),
                   if (_resendCooldown > 0)
                     Text(
                       'Resend in ${_resendCooldown}s',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF94A3B8),
+                        color: KivoraColors.textMuted,
                       ),
                     )
                   else
                     GestureDetector(
                       onTap: _handleResend,
-                      child: const Text(
-                        'Resend code',
+                      child: Text(
+                        tr('Resend code'),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0D9488),
+                          color: KivoraColors.primary,
                         ),
                       ),
                     ),
@@ -386,7 +360,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _handleVerify,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -398,11 +372,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           height: 20,
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
-                      : const Row(
+                      : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              'Continue',
+                              tr('Continue'),
                               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                             SizedBox(width: 8),

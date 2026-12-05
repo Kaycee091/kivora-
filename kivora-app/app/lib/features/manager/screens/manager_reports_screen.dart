@@ -1,188 +1,220 @@
+import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/kivora_states.dart';
 
-class ManagerReportsScreen extends StatelessWidget {
+/// Manager: branch attendance figures for a chosen period, links to the
+/// detailed reports, and a CSV export of the period's attendance records.
+class ManagerReportsScreen extends StatefulWidget {
   const ManagerReportsScreen({super.key});
 
   @override
+  State<ManagerReportsScreen> createState() => _ManagerReportsScreenState();
+}
+
+class _ManagerReportsScreenState extends State<ManagerReportsScreen> {
+  final _data = BranchDataService();
+  int _period = 2; // Today, 7 days, This month, Custom
+  DateTimeRange? _custom;
+  late Future<BranchStats> _stats;
+  bool _exporting = false;
+
+  String? get _branchId => KivoraService().currentBranchId;
+
+  DateTimeRange get _range {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final tomorrow = today.add(const Duration(days: 1));
+    return switch (_period) {
+      0 => DateTimeRange(start: today, end: tomorrow),
+      1 => DateTimeRange(start: today.subtract(const Duration(days: 6)), end: tomorrow),
+      3 when _custom != null => DateTimeRange(start: _custom!.start, end: _custom!.end.add(const Duration(days: 1))),
+      _ => DateTimeRange(start: DateTime(today.year, today.month), end: tomorrow),
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() {
+    final b = _branchId;
+    if (b == null) return;
+    final r = _range;
+    _stats = _data.fetchBranchStats(b, from: r.start, to: r.end);
+  }
+
+  Future<void> _pickCustom() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: _custom,
+    );
+    if (picked == null) return;
+    setState(() {
+      _custom = picked;
+      _period = 3;
+      _reload();
+    });
+  }
+
+  Future<void> _exportCsv() async {
+    final b = _branchId;
+    if (b == null) return;
+    setState(() => _exporting = true);
+    try {
+      final r = _range;
+      final records = (await KivoraService().fetchAttendance(branchId: b, limit: 5000))
+          .where((x) => !x.signInTime.isBefore(r.start) && x.signInTime.isBefore(r.end))
+          .toList();
+      String esc(String v) => '"${v.replaceAll('"', '""')}"';
+      final lines = [
+        'member,email,session,check_in,check_out,status,verification',
+        for (final x in records)
+          [
+            esc(x.memberName),
+            esc(x.memberEmail),
+            esc(x.verificationMethod),
+            x.signInTime.toLocal().toIso8601String(),
+            x.signOutTime?.toLocal().toIso8601String() ?? '',
+            x.status,
+            x.verificationStatus,
+          ].join(','),
+      ];
+      await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+      if (mounted) {
+        showKivoraSnack(
+            context, 'Copied ${records.length} record${records.length == 1 ? '' : 's'} as CSV to the clipboard.');
+      }
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e, 'Could not export the records.'), error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final kivora = KivoraService();
-    final activeBranchId = kivora.currentBranchId;
-    final totalMembers = kivora.members.where((m) => activeBranchId == null || m.branchId == activeBranchId).length;
-    final branchRecords = kivora.attendanceRecords.where((r) => activeBranchId == null || r.branchId == activeBranchId).toList();
-    final now = DateTime.now();
-    final thisMonthRecords = branchRecords.where((r) => r.signInTime.year == now.year && r.signInTime.month == now.month).toList();
-    final totalSignIns = thisMonthRecords.length;
-    final attendanceRate = totalMembers > 0 && totalSignIns > 0 ? '${((totalSignIns / (totalMembers * 20)).clamp(0.0, 1.0) * 100).toStringAsFixed(0)}%' : (totalMembers > 0 ? '100%' : '0%');
-    final lateCount = thisMonthRecords.where((r) => r.signInTime.hour > 9).length;
-    final dateRangeStr = DateFormat('MMM 1 – MMM d, yyyy').format(now);
-
+    final branchId = _branchId;
+    final r = _range;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          'Reports',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
+      backgroundColor: KivoraColors.background,
+      appBar: kivoraAppBar(context, 'Reports',
+          onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard'),
+          actions: [
+            if (branchId != null)
+              IconButton(
+                tooltip: 'Export CSV',
+                onPressed: _exporting ? null : _exportCsv,
+                icon: const Icon(Icons.download_outlined),
+              ),
+          ]),
+      body: branchId == null
+          ? const KivoraEmptyView(icon: Icons.apartment_outlined, title: 'No branch selected')
+          : ListView(padding: const EdgeInsets.all(20), children: [
+              KivoraFilterBar(
+                labels: const ['Today', 'Last 7 days', 'This month', 'Custom'],
+                selected: _period,
+                onSelected: (i) {
+                  if (i == 3) {
+                    _pickCustom();
+                  } else {
+                    setState(() {
+                      _period = i;
+                      _reload();
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 6),
+              Text('${kFormatDate(r.start)} – ${kFormatDate(r.end.subtract(const Duration(days: 1)))}',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+              const SizedBox(height: 12),
+              FutureBuilder<BranchStats>(
+                future: _stats,
+                builder: (context, snap) {
+                  if (snap.connectionState != ConnectionState.done) {
+                    return const Padding(padding: EdgeInsets.all(40), child: KivoraLoadingView());
+                  }
+                  if (snap.hasError) {
+                    return KivoraErrorView(message: kErrorText(snap.error!), onRetry: () => setState(_reload));
+                  }
+                  final s = snap.data!;
+                  String pct(double? v) => v == null ? '—' : '${(v * 100).round()}%';
+                  final avg = s.records == 0 ? null : s.totalDurationSeconds ~/ s.records;
+                  return GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.7,
+                    children: [
+                      _tile('Attendance Rate', pct(s.participationRate), 'active members who attended',
+                          KivoraColors.primary),
+                      _tile('Total Members', '${s.activeMembers}', 'active in this branch', KivoraColors.textPrimary),
+                      _tile('Late Arrivals', '${s.late}', 'of ${s.records} check-ins', KivoraColors.warning),
+                      _tile('Total Records', '${s.records}', '${s.uniqueAttendees} different people',
+                          KivoraColors.textPrimary),
+                      _tile('On Time', pct(s.onTimeRate), 'of check-ins', KivoraColors.success),
+                      _tile('Needs Review', '${s.needsReview}', '${s.failedVerifications} failed checks',
+                          KivoraColors.error),
+                      _tile('Sessions', '${s.sessions}', 'scheduled in period', KivoraColors.textPrimary),
+                      _tile('Avg. Duration', avg == null || avg == 0 ? '—' : kFormatDuration(avg), 'per record',
+                          KivoraColors.textPrimary),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+              Text(tr('Reports'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              KivoraCard(
+                child: Column(children: [
+                  _link(Icons.assignment_outlined, 'Attendance Report', () => context.push('/manager/attendance/logs')),
+                  _link(Icons.people_outline, 'Member Report', () => context.push('/manager/members/overview')),
+                  _link(
+                      Icons.edit_calendar_outlined, 'Corrections', () => context.push('/manager/requests/corrections')),
+                  _link(Icons.tune, 'Custom Report', _pickCustom),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _exporting ? null : _exportCsv,
+                icon: const Icon(Icons.table_view_outlined),
+                label: Text(_exporting ? 'Preparing…' : 'Copy attendance as CSV'),
+              ),
+            ]),
+    );
+  }
+
+  Widget _tile(String label, String value, String hint, Color color) => KivoraCard(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Date Range Card
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    dateRangeStr,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                  ),
-                  const Icon(Icons.keyboard_arrow_down, color: Color(0xFF64748B)),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // 2x2 Metrics Cards
-            Row(
-              children: [
-                Expanded(
-                  child: _buildMetricTile(
-                    label: 'Attendance Rate',
-                    value: attendanceRate,
-                    icon: Icons.pie_chart_outline,
-                    color: const Color(0xFF0D9488),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricTile(
-                    label: 'Total Members',
-                    value: totalMembers.toString(),
-                    icon: Icons.people_outline,
-                    color: const Color(0xFF0284C7),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildMetricTile(
-                    label: 'Late Arrivals',
-                    value: lateCount.toString(),
-                    icon: Icons.access_time,
-                    color: const Color(0xFFF59E0B),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricTile(
-                    label: 'Total Records',
-                    value: totalSignIns.toString(),
-                    icon: Icons.verified_outlined,
-                    color: const Color(0xFF10B981),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            const Text(
-              'Reports',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-            ),
-            const SizedBox(height: 12),
-
-            // Reports navigation list
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  _buildReportTile(Icons.assignment_outlined, 'Attendance Report'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildReportTile(Icons.people_outline, 'Member Report'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildReportTile(Icons.event_note_outlined, 'Leave Report'),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  _buildReportTile(Icons.tune, 'Custom Report'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMetricTile({
-    required String label,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-              Icon(icon, color: color, size: 18),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-        ],
-      ),
-    );
-  }
+              Text(label,
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+              const SizedBox(height: 4),
+              Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+              Text(hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: KivoraColors.textMuted)),
+            ]),
+      );
 
-  Widget _buildReportTile(IconData icon, String title) {
-    return ListTile(
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF0FDFA),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: const Color(0xFF0D9488), size: 20),
-      ),
-      title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-      trailing: const Icon(Icons.chevron_right, size: 20, color: Color(0xFFCBD5E1)),
-      onTap: () {},
-    );
-  }
+  Widget _link(IconData icon, String title, VoidCallback onTap) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: KivoraColors.primary),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        trailing: Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+        onTap: onTap,
+      );
 }

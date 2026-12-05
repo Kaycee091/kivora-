@@ -1,9 +1,11 @@
+import '../../../core/l10n/strings.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/theme/kivora_theme.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   final String? branchId;
@@ -32,7 +34,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, String?> _errors = {};
 
-  bool _photoAttached = true;
+  // Live mode needs a real upload. Only the in-memory test store, which has nowhere
+  // to upload to, starts with the photo marked as attached.
+  bool _photoAttached = !AuthService().isLiveMode;
   Uint8List? _photoBytes;
   String? _photoFileName;
   String? _photoError;
@@ -53,17 +57,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       if (field.type != FieldType.photo) {
         String defaultVal = '';
         if (field.id == 'full_name' || field.label.toLowerCase().contains('name')) {
-          defaultVal = KivoraService().currentUserName.isNotEmpty
-              ? KivoraService().currentUserName
-              : (AuthService().isDemoMode ? 'Sarah Johnson' : '');
+          defaultVal = KivoraService().currentUserName.isNotEmpty ? KivoraService().currentUserName : '';
         } else if (field.id == 'email' || field.label.toLowerCase().contains('email')) {
-          defaultVal = KivoraService().currentUserEmail.isNotEmpty
-              ? KivoraService().currentUserEmail
-              : (AuthService().isDemoMode ? 'sarah.johnson@kivora.edu.ng' : '');
-        } else if (field.id == 'phone' || field.label.toLowerCase().contains('phone')) {
-          defaultVal = AuthService().isDemoMode ? '+234 801 234 5678' : '';
-        } else if (field.id == 'student_id') {
-          defaultVal = AuthService().isDemoMode ? 'KIV-2026-0891' : '';
+          defaultVal = KivoraService().currentUserEmail.isNotEmpty ? KivoraService().currentUserEmail : '';
         }
         _controllers[field.id] = TextEditingController(text: defaultVal);
       }
@@ -88,6 +84,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       if (result != null && result.files.isNotEmpty) {
         final file = result.files.first;
         if (file.bytes != null) {
+          if (file.bytes!.length > 5 * 1024 * 1024) {
+            setState(() => _photoError = 'The photo is too large. Please choose one under 5 MB.');
+            return;
+          }
           setState(() {
             _photoBytes = file.bytes;
             _photoFileName = file.name;
@@ -144,45 +144,46 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     return isValid;
   }
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     if (!_validateForm()) return;
+    if (_activeBranchId.isEmpty || _activeInviteCode.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Your invite code was lost. Please enter it again.'))),
+      );
+      context.go('/branch/discover');
+      return;
+    }
 
     setState(() => _isSubmitting = true);
 
     final submittedData = <String, dynamic>{};
     for (var field in _formFields) {
-      if (field.type == FieldType.photo) {
-        submittedData[field.id] = _photoAttached ? (_photoFileName ?? 'attached_photo.jpg') : null;
-      } else {
+      if (field.type != FieldType.photo) {
         submittedData[field.id] = _controllers[field.id]?.text.trim();
       }
     }
 
     final applicantName = submittedData['full_name']?.toString() ??
-        submittedData.values.firstWhere((v) => v != null && v.toString().isNotEmpty, orElse: () => 'Applicant').toString();
+        submittedData.values
+            .firstWhere((v) => v != null && v.toString().isNotEmpty, orElse: () => 'Applicant')
+            .toString();
     final rawApplicantEmail = submittedData['email'] as String?;
-    final applicantEmail =
-        (rawApplicantEmail != null && rawApplicantEmail.trim().isNotEmpty)
-            ? rawApplicantEmail.trim()
-            : KivoraService().currentUserEmail;
+    final applicantEmail = (rawApplicantEmail != null && rawApplicantEmail.trim().isNotEmpty)
+        ? rawApplicantEmail.trim()
+        : KivoraService().currentUserEmail;
 
-    Future.delayed(const Duration(milliseconds: 400), () async {
-      String? photoUrl;
+    try {
+      String? photoPath;
       if (_photoBytes != null && _photoFileName != null) {
-        final ext = _photoFileName!.contains('.') ? _photoFileName!.split('.').last : 'jpg';
-        photoUrl = await KivoraService().uploadPhotoToSupabase(
+        final ext = _photoFileName!.contains('.') ? _photoFileName!.split('.').last.toLowerCase() : 'jpg';
+        photoPath = await KivoraService().uploadPhotoToSupabase(
           _photoBytes!,
           'id_${DateTime.now().millisecondsSinceEpoch}.$ext',
         );
-        if (photoUrl != null) {
-          submittedData['photo_url'] = photoUrl;
-        }
       }
 
-      if (!mounted) return;
-
-      // Save application persistently in KivoraService (and Supabase in LIVE mode)
-      KivoraService().submitApplication(
+      // Saved on the server first (LIVE mode); only then shown as pending.
+      await KivoraService().submitMembershipRequest(
         branchId: _activeBranchId,
         inviteCode: _activeInviteCode,
         inviteCodeId: widget.inviteCodeId,
@@ -190,12 +191,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         userEmail: applicantEmail,
         submittedData: submittedData,
         photoAttached: _photoAttached,
-        photoUrl: photoUrl,
+        photoPath: photoPath,
       );
 
-      setState(() => _isSubmitting = false);
-
-      // Navigate to dedicated Waiting for Approval screen (M08)
       if (!mounted) return;
       context.go(
         '/branch/status',
@@ -205,18 +203,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           'userName': applicantName,
         },
       );
-    });
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is StateError ? e.message : 'Could not submit your request. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: KivoraColors.error));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: KivoraColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: KivoraColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+          icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -225,9 +229,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             }
           },
         ),
-        title: const Text(
-          'Profile & Identity Setup',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        title: Text(
+          tr('Profile & Identity Setup'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
@@ -237,30 +241,30 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Complete Your Profile',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Complete Your Profile'),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Please provide the identification information requested by this branch to submit your membership application.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+              Text(
+                tr('Please provide the identification information requested by this branch to submit your membership application.'),
+                style: TextStyle(fontSize: 13, color: KivoraColors.textMuted, height: 1.4),
               ),
               const SizedBox(height: 28),
-              const Text(
-                'Identification Details',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              Text(
+                tr('Identification Details'),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
               ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDFA),
+                  color: KivoraColors.primarySubtle,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   _activeBranchName,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.primary),
                 ),
               ),
               const SizedBox(height: 16),
@@ -283,7 +287,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 child: ElevatedButton(
                   onPressed: _isSubmitting ? null : _handleSubmit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
+                    backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
@@ -293,8 +297,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           height: 22,
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                         )
-                      : const Text(
-                          'Submit Application',
+                      : Text(
+                          tr('Submit Application'),
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
                 ),
@@ -313,7 +317,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       children: [
         Text(
           '${field.label}${field.isRequired ? ' *' : ' (Optional)'}',
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
         ),
         const SizedBox(height: 8),
         GestureDetector(
@@ -322,12 +326,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: KivoraColors.background,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: _photoError != null
                     ? Colors.red
-                    : (_photoAttached ? const Color(0xFF10B981) : const Color(0xFFCBD5E1)),
+                    : (_photoAttached ? KivoraColors.success : KivoraColors.borderStrong),
                 width: _photoAttached ? 1.5 : 1.0,
               ),
             ),
@@ -346,36 +350,38 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   const SizedBox(height: 10),
                   Text(
                     'Photo Attached: ${_photoFileName ?? "image.jpg"}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF059669),
+                      color: KivoraColors.success,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Tap to choose another photo',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  Text(
+                    tr('Tap to choose another photo'),
+                    style: TextStyle(fontSize: 11, color: KivoraColors.textMuted),
                   ),
                 ] else ...[
                   Icon(
                     _photoAttached ? Icons.check_circle : Icons.add_a_photo_outlined,
                     size: 40,
-                    color: _photoAttached ? const Color(0xFF10B981) : const Color(0xFF0D9488),
+                    color: _photoAttached ? KivoraColors.success : KivoraColors.primary,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _photoAttached ? 'Photo Attached (identity_photo.jpg)' : 'Tap to upload identity photo (JPEG/PNG)',
+                    _photoAttached
+                        ? 'Photo Attached (${_photoFileName ?? 'identity_photo.jpg'})'
+                        : 'Tap to upload identity photo (JPEG/PNG/WebP, max 5 MB)',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
-                      color: _photoAttached ? const Color(0xFF059669) : const Color(0xFF0F172A),
+                      color: _photoAttached ? KivoraColors.success : KivoraColors.textPrimary,
                     ),
                   ),
                   if (!_photoAttached)
-                    const Text(
-                      'Clear, forward-facing photo required for verification',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    Text(
+                      tr('Clear, forward-facing photo required for verification'),
+                      style: TextStyle(fontSize: 11, color: KivoraColors.textMuted),
                     ),
                 ],
               ],
@@ -421,7 +427,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       children: [
         Text(
           '${field.label}${field.isRequired ? ' *' : ' (Optional)'}',
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -432,14 +438,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             hintText: 'Enter ${field.label.toLowerCase()}',
             errorText: error,
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: KivoraColors.background,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: BorderSide(color: KivoraColors.borderStrong),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF0D9488), width: 2),
+              borderSide: BorderSide(color: KivoraColors.primary, width: 2),
             ),
           ),
           onChanged: (_) {
