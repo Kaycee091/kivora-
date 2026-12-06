@@ -12,6 +12,11 @@ function getTransporter(): Transporter {
       // 465 = implicit TLS; 587/2525 = STARTTLS upgrade.
       secure: config.port === 465,
       auth: { user: config.user, pass: config.pass },
+      // Fail fast (instead of hanging for minutes) when the host blocks the
+      // port, e.g. hosts that block outgoing 25/465/587: use 2525 there.
+      connectionTimeout: 15_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
     });
   }
   return transporter;

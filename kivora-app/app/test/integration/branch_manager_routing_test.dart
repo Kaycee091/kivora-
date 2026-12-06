@@ -111,7 +111,7 @@ void main() {
       expect(find.text('Branch & Membership Choice'), findsNothing);
     });
 
-    testWidgets('Manager Dash button on Branch Gateway functions and routes authorized manager',
+    testWidgets('Branch Gateway offers only Join and Create; an authorized manager still reaches the dashboard',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -134,16 +134,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Branch & Membership Choice'), findsOneWidget);
-      final managerDashBtn = find.widgetWithText(OutlinedButton, 'Manager Dash');
-      expect(managerDashBtn, findsOneWidget);
+      // Only the two choices remain (the "Returning User?" shortcuts were removed).
+      expect(find.text('Join an Existing Branch'), findsOneWidget);
+      expect(find.text('Create a New Branch'), findsOneWidget);
+      expect(find.text('Returning User?'), findsNothing);
+      expect(find.text('Member Home'), findsNothing);
+      expect(find.text('Manager Dash'), findsNothing);
+      expect(find.text('Check Status'), findsNothing);
 
-      // Tap Manager Dash
-      await tester.tap(managerDashBtn);
+      // The manager is still routed to the dashboard by the normal app entry.
+      appRouter.go('/');
       await tester.pumpAndSettle();
-
-      // Must navigate to Manager Dashboard
       expect(find.text('Branch Manager'), findsWidgets);
       expect(find.text('Registered Members'), findsOneWidget);
+      expect(find.text('Branch & Membership Choice'), findsNothing);
     });
 
     testWidgets('Member routing is preserved: unassigned member continues through member gateway flow',

@@ -7,7 +7,10 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "outDir": "./dist"
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true
   },
-  "include": ["supabase/functions/**/*", "scripts/**/*", "tests/**/*"]
+  "include": ["tests/**/*.js","supabase/tests/*.mjs"],
+  "exclude": ["node_modules", "supabase/tests/node_modules", "supabase/maintenance"]
 }

@@ -3,6 +3,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/routing/app_router.dart';
+import '../../../core/services/permission_service.dart';
+import '../../../core/services/push_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/announcement_card.dart';
 import '../../../core/widgets/kivora_states.dart';
@@ -72,7 +75,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (n.category == 'request') {
       return '/member/requests';
     }
-    return null;
+    // Newer notifications name their page (schedule, timetable, branch, verification).
+    final route = safeNotificationRoute(p['route']);
+    return route == '/member/notifications' ? null : route;
   }
 
   Future<void> _open(NotificationItem n) async {
@@ -84,12 +89,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
     }
     final route = _routeFor(n);
-    if (route != null && mounted) context.push(route);
+    if (route == null || !mounted) return;
+    // A page the person can no longer open (a role was removed, or they left
+    // the branch): say so instead of silently landing somewhere else.
+    final k = KivoraService();
+    final lostRole = route.startsWith('/manager') &&
+        !k.isManagerOrAdmin &&
+        !(k.membershipStatus == 'approved' && delegatedManagerPath(route, PermissionService().has));
+    if (lostRole) {
+      showKivoraSnack(context, tr('You no longer have access to that page.'), error: true);
+      return;
+    }
+    context.push(route);
   }
 
-  Future<void> _markAllRead(List<NotificationItem> items) async {
+  Future<void> _markAllRead() async {
     try {
-      await _data.markNotificationsRead(items.where((n) => !n.isRead).map((n) => n.id).toList());
+      await _data.markAllNotificationsRead();
     } catch (e) {
       if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
     }
@@ -110,7 +126,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ]),
       body: KivoraAsyncList<NotificationItem>(
         load: _data.fetchNotifications,
-        refreshOn: _data,
+        refreshOn: Listenable.merge([_data, _data.notificationsRevision]),
         empty: KivoraEmptyView(
           icon: Icons.notifications_none,
           title: tr('No notifications yet'),
@@ -129,7 +145,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     child: Text('$unread unread',
                         style: TextStyle(fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
                   ),
-                  TextButton(onPressed: () => _markAllRead(items), child: Text(tr('Mark all as read'))),
+                  TextButton(
+                      key: const Key('mark-all-read'), onPressed: _markAllRead, child: Text(tr('Mark all as read'))),
                 ]),
               ),
             Expanded(

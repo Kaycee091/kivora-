@@ -229,17 +229,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   icon: const Icon(Icons.arrow_forward, color: Colors.white, size: 20),
                   onPressed: _isLoading ? null : _handleSignIn,
                 ),
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () => context.go('/branch/gateway'),
-                    icon: Icon(Icons.domain, size: 16, color: KivoraColors.primary),
-                    label: Text(
-                      tr('Setup or Switch Branch'),
-                      style: TextStyle(color: KivoraColors.primary, fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

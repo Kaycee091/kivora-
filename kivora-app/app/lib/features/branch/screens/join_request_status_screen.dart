@@ -19,7 +19,8 @@ class JoinRequestStatusScreen extends StatefulWidget {
   });
 
   @override
-  State<JoinRequestStatusScreen> createState() => _JoinRequestStatusScreenState();
+  State<JoinRequestStatusScreen> createState() =>
+      _JoinRequestStatusScreenState();
 }
 
 class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
@@ -32,7 +33,9 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
     super.initState();
     _branchName = widget.branchName ??
         (KivoraService().currentBranchId != null
-            ? KivoraService().getBranchById(KivoraService().currentBranchId!)?.name
+            ? KivoraService()
+                .getBranchById(KivoraService().currentBranchId!)
+                ?.name
             : null) ??
         'Branch';
     _refreshStatus();
@@ -64,7 +67,8 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
             final b = assignment['branches'] as Map<String, dynamic>?;
             if (b != null && b['name'] != null) {
               _branchName = b['name'] as String;
-              final bId = b['id'] as String? ?? assignment['branch_id'] as String;
+              final bId =
+                  b['id'] as String? ?? assignment['branch_id'] as String;
               service.setCurrentBranchId(bId);
             }
             if (mounted) setState(() {});
@@ -97,7 +101,8 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
     }
 
     // In-memory fallback
-    final app = service.currentApplication ?? (service.applications.isNotEmpty ? service.applications.last : null);
+    final app = service.currentApplication ??
+        (service.applications.isNotEmpty ? service.applications.last : null);
 
     if (app != null) {
       _branchName = app.branchName;
@@ -115,21 +120,24 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
     if (_status == 'approved') {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('Congratulations! Your application has been approved by the Branch Manager.')),
+          content: Text(tr(
+              'Congratulations! Your application has been approved by the Branch Manager.')),
           backgroundColor: KivoraColors.primary,
         ),
       );
     } else if (_status == 'rejected') {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('Your application was not approved. Please contact your administrator.')),
+          content: Text(tr(
+              'Your application was not approved. Please contact your administrator.')),
           backgroundColor: KivoraColors.error,
         ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('Your application is still under review by the Branch Manager.')),
+          content: Text(tr(
+              'Your application is still under review by the Branch Manager.')),
           backgroundColor: KivoraColors.primaryDark,
         ),
       );
@@ -148,22 +156,26 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: KivoraColors.textPrimary),
-          onPressed: () => context.canPop() ? context.pop() : context.go('/branch/gateway'),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/branch/gateway'),
         ),
         title: Text(
           tr('Application Status'),
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
+          style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Spacer(),
+              const SizedBox(height: 24),
 
               // Status Icon Graphic
               Container(
@@ -172,18 +184,24 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                 decoration: BoxDecoration(
                   color: isApproved
                       ? KivoraColors.successSurface
-                      : (isRejected ? KivoraColors.errorSurface : KivoraColors.primarySubtle),
+                      : (isRejected
+                          ? KivoraColors.errorSurface
+                          : KivoraColors.primarySubtle),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: Icon(
                     isApproved
                         ? Icons.check_circle_outline
-                        : (isRejected ? Icons.cancel_outlined : Icons.access_time_filled),
+                        : (isRejected
+                            ? Icons.cancel_outlined
+                            : Icons.access_time_filled),
                     size: 60,
                     color: isApproved
                         ? KivoraColors.success
-                        : (isRejected ? KivoraColors.error : KivoraColors.primaryDark),
+                        : (isRejected
+                            ? KivoraColors.error
+                            : KivoraColors.primaryDark),
                   ),
                 ),
               ),
@@ -193,7 +211,9 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
               Text(
                 isApproved
                     ? 'Application Approved!'
-                    : (isRejected ? 'Application Not Approved' : 'Your account is\nawaiting approval'),
+                    : (isRejected
+                        ? 'Application Not Approved'
+                        : 'Your account is\nawaiting approval'),
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -207,7 +227,8 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
 
               // Branch & Status Badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: KivoraColors.background,
                   borderRadius: BorderRadius.circular(20),
@@ -216,11 +237,15 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.apartment, size: 16, color: KivoraColors.primary),
+                    Icon(Icons.apartment,
+                        size: 16, color: KivoraColors.primary),
                     const SizedBox(width: 6),
                     Text(
                       _branchName,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: KivoraColors.textPrimary),
                     ),
                     const SizedBox(width: 8),
                     Container(
@@ -233,13 +258,17 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      isApproved ? 'Approved' : (isRejected ? 'Rejected' : 'Pending Review'),
+                      isApproved
+                          ? 'Approved'
+                          : (isRejected ? 'Rejected' : 'Pending Review'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: isApproved
                             ? KivoraColors.success
-                            : (isRejected ? KivoraColors.error : KivoraColors.warning),
+                            : (isRejected
+                                ? KivoraColors.error
+                                : KivoraColors.warning),
                       ),
                     ),
                   ],
@@ -272,12 +301,16 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                     onPressed: () => context.go('/member/home'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: KivoraColors.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       elevation: 0,
                     ),
                     child: Text(
                       tr('Proceed to Member Home'),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white),
                     ),
                   ),
                 ),
@@ -289,11 +322,15 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                     onPressed: () => context.go('/branch/discover'),
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: KivoraColors.primary),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                     child: Text(
                       tr('Try Another Invitation Code'),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: KivoraColors.primary),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: KivoraColors.primary),
                     ),
                   ),
                 ),
@@ -305,31 +342,45 @@ class _JoinRequestStatusScreenState extends State<JoinRequestStatusScreen> {
                     onPressed: _isChecking ? null : _checkStatus,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: KivoraColors.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       elevation: 0,
                     ),
                     child: _isChecking
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2),
                           )
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
                                 tr('Check Status'),
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white),
                               ),
                               SizedBox(width: 8),
-                              Icon(Icons.refresh, size: 18, color: Colors.white),
+                              Icon(Icons.refresh,
+                                  size: 18, color: Colors.white),
                             ],
                           ),
                   ),
                 ),
               ],
 
-              const Spacer(),
+              const SizedBox(height: 24),
+              // Every request I have sent (pending, accepted, not accepted, cancelled),
+              // with cancel for a pending one, lives on the Membership & account page.
+              TextButton.icon(
+                key: const Key('open-request-history'),
+                onPressed: () => context.push('/member/settings/account'),
+                icon: const Icon(Icons.history, size: 18),
+                label: Text(tr('Request history')),
+              ),
             ],
           ),
         ),

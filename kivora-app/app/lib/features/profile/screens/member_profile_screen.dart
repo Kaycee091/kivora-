@@ -49,14 +49,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     return Scaffold(
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, tr('Profile'),
-          onBack: () => context.canPop() ? context.pop() : context.go('/member/home'),
-          actions: [
-            IconButton(
-              tooltip: tr('Settings'),
-              icon: Icon(Icons.settings_outlined, color: KivoraColors.textSecondary),
-              onPressed: () => context.push('/member/settings'),
-            ),
-          ]),
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/home')),
       body: ListenableBuilder(
         listenable: _profiles,
         builder: (context, _) {
@@ -101,7 +94,6 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
                   _tile(Icons.qr_code_2, tr('Digital ID Card'), '/member/digital-id'),
                   _tile(Icons.edit_calendar_outlined, 'My requests', '/member/requests'),
                   _tile(Icons.settings_outlined, tr('Settings'), '/member/settings'),
-                  _tile(Icons.lock_outline, tr('Security & App Lock'), '/member/settings/security'),
                 ]),
               ),
               const SizedBox(height: 20),

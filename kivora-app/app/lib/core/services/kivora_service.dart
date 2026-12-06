@@ -5,6 +5,7 @@ import 'profile_service.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'private_details.dart';
 import 'auth_service.dart';
 import 'branch_data_service.dart';
 import 'storage_service.dart';
@@ -539,6 +540,14 @@ class KivoraService extends ChangeNotifier {
   bool get isAuthenticated => _isAuthenticated || _currentUserEmail.isNotEmpty;
   bool get isEmailVerified => _isEmailVerified;
   String get membershipStatus => _membershipStatus;
+
+  /// Set when membershipStatus is 'removed' (left the branch or removed by
+  /// an admin): the branch the person was a member of, for the message.
+  String? _removedBranchName;
+  String? get removedBranchName => _removedBranchName;
+
+  /// Demo mode: this device's membership requests, oldest first.
+  final List<MembershipRequestRecord> _demoRequests = [];
   bool get isAuthLoading => _isAuthLoading;
   String? get lastError => _lastError;
 
@@ -625,6 +634,7 @@ class KivoraService extends ChangeNotifier {
     _applications.clear();
     _attendanceRecords.clear();
     _members.clear();
+    _demoRequests.clear();
     _branchDraft = null;
     _lastCreatedBranch = null;
     BranchDataService().resetDemoData();
@@ -733,6 +743,7 @@ class KivoraService extends ChangeNotifier {
     }
 
     if (assignmentRes.isNotEmpty) {
+      _removedBranchName = null;
       // Find management assignment first (branch_manager, branch_admin, web_admin)
       final mgmt = assignmentRes.cast<Map<String, dynamic>?>().firstWhere(
             (a) => isManagementRole(a?['role'] as String?),
@@ -777,17 +788,22 @@ class KivoraService extends ChangeNotifier {
 
       if (req != null) {
         final status = req['status'] as String? ?? 'none';
+        final reqBranch = req['branch_id'] as String?;
         _membershipStatus = status;
-        _currentBranchId = req['branch_id'] as String?;
+        _currentBranchId = reqBranch;
 
         if (status == 'approved') {
-          final reqRole = req['requested_role'] as String? ?? 'member';
-          _currentRole = isManagementRole(reqRole) ? 'manager' : 'member';
-          if (_currentBranchId != null) {
-            try {
-              await fetchBranch(_currentBranchId!);
-            } catch (_) {}
-          }
+          // Approved earlier, but there is no active membership now (step 2
+          // found none): the person left or was removed. Branch screens must
+          // not open; the router shows "You are no longer a member".
+          _removedBranchName = await _branchNameFor(reqBranch);
+          _membershipStatus = 'removed';
+          _currentBranchId = null;
+          _currentRole = 'guest';
+        } else if (status == 'cancelled') {
+          _membershipStatus = 'none';
+          _currentBranchId = null;
+          _currentRole = 'guest';
         } else {
           _currentRole = 'guest';
         }
@@ -807,6 +823,108 @@ class KivoraService extends ChangeNotifier {
     await _persistCurrentSession();
     notifyListeners();
   }
+
+  Future<String?> _branchNameFor(String? branchId) async {
+    if (branchId == null) return null;
+    final cached = getBranchById(branchId)?.name;
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      final rows = await Supabase.instance.client.rpc('my_membership_requests') as List;
+      for (final r in rows) {
+        if (r['branch_id'] == branchId && r['branch_name'] is String) return r['branch_name'] as String;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// My membership requests, newest first, across branches: pending,
+  /// approved, not approved, more information needed and cancelled.
+  Future<List<MembershipRequestRecord>> fetchMyMembershipRequests() async {
+    if (!AuthService().isLiveMode) return _demoRequests.reversed.toList();
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    if (uid == null) return const [];
+    try {
+      final rows = await client.rpc('my_membership_requests') as List;
+      return rows.map((r) => MembershipRequestRecord.fromRow(Map<String, dynamic>.from(r as Map))).toList();
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+      // Database without migration 00020: read my own requests directly.
+      final rows = await client
+          .from('branch_membership_requests')
+          .select('id, branch_id, status, decision_reason, created_at, reviewed_at')
+          .eq('user_id', uid)
+          .order('created_at', ascending: false)
+          .limit(200);
+      return rows
+          .map((r) => MembershipRequestRecord.fromRow(
+              {...r, 'branch_name': getBranchById(r['branch_id'] as String? ?? '')?.name}))
+          .toList();
+    }
+  }
+
+  /// Withdraws my pending request.
+  Future<void> cancelMembershipRequest(String requestId) async {
+    if (!AuthService().isLiveMode) {
+      final i = _demoRequests.indexWhere((r) => r.id == requestId && r.isOpen);
+      if (i == -1) throw StateError('This request can no longer be cancelled.');
+      _demoRequests[i] = _demoRequests[i].copyWith(status: 'cancelled', decidedAt: DateTime.now());
+      if (_currentApplication?.id == requestId && _membershipStatus != 'approved') {
+        _membershipStatus = 'none';
+        _currentBranchId = null;
+        _currentRole = 'guest';
+      }
+      notifyListeners();
+      return;
+    }
+    try {
+      await Supabase.instance.client.rpc('cancel_membership_request', params: {'p_request_id': requestId});
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') {
+        throw StateError('Cancelling a request needs the latest Kivora database update.');
+      }
+      throw StateError(e.message);
+    }
+    await resolveLiveUserState();
+  }
+
+  /// Leaves my current branch. Membership and the branch's roles end
+  /// straight away; my history stays. Branch admins cannot leave.
+  Future<void> leaveCurrentBranch() async {
+    final branchId = _currentBranchId;
+    if (branchId == null || _membershipStatus != 'approved') {
+      throw StateError('You are not a member of a branch.');
+    }
+    if (isManagerOrAdmin) throw StateError('Branch admins cannot leave their own branch.');
+    final name = getBranchById(branchId)?.name;
+    if (!AuthService().isLiveMode) {
+      _members.removeWhere((_, m) => m.branchId == branchId && m.email.toLowerCase() == _currentUserEmail.toLowerCase());
+      _markRemoved(name);
+      return;
+    }
+    try {
+      await Supabase.instance.client.rpc('leave_branch', params: {'p_branch_id': branchId});
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') {
+        throw StateError('Leaving a branch needs the latest Kivora database update.');
+      }
+      throw StateError(e.message);
+    }
+    await resolveLiveUserState();
+    if (_membershipStatus == 'removed') _removedBranchName ??= name;
+  }
+
+  void _markRemoved(String? branchName) {
+    _removedBranchName = branchName;
+    _membershipStatus = 'removed';
+    _currentRole = 'guest';
+    _currentBranchId = null;
+    notifyListeners();
+  }
+
+  /// Test hook: an admin removed me (demo mode).
+  @visibleForTesting
+  void simulateRemovedFromBranch() => _markRemoved(getBranchById(_currentBranchId ?? '')?.name);
 
   Future<void> _persistCurrentSession() async {
     await StorageService().saveSession(
@@ -884,6 +1002,7 @@ class KivoraService extends ChangeNotifier {
     _currentApplication = null;
     _isEmailVerified = false;
     _membershipStatus = 'none';
+    _removedBranchName = null;
     StorageService().clearSession();
     // Nothing from the previous account may show to the next one.
     unawaited(ChatService().close());
@@ -1980,6 +2099,18 @@ class KivoraService extends ChangeNotifier {
     _currentApplication = app;
     _currentBranchId = branchId;
     _membershipStatus = 'pending';
+    _removedBranchName = null;
+    if (!AuthService().isLiveMode) {
+      // One open request per branch: sending again updates it.
+      final open = _demoRequests.indexWhere((r) => r.branchId == branchId && r.isOpen);
+      final rec = MembershipRequestRecord(
+          id: app.id, branchId: branchId, branchName: branchName, status: 'pending', createdAt: DateTime.now());
+      if (open == -1) {
+        _demoRequests.add(rec);
+      } else {
+        _demoRequests[open] = rec;
+      }
+    }
 
     if (!AuthService().isLiveMode) {
       // Mirrors the database trigger that counts invite usage.
@@ -2109,10 +2240,10 @@ class KivoraService extends ChangeNotifier {
         final client = Supabase.instance.client;
         final res = await client
             .from('user_branch_assignments')
-            .select(
-                'id, user_id, role, is_active, created_at, profiles(full_name, email, phone_number, avatar_url, identifier_code), branches(name)')
+            .select('id, user_id, role, is_active, created_at, profiles(full_name, email, avatar_url), branches(name)')
             .eq('branch_id', branchId)
             .eq('is_active', true);
+        final private = await PrivateDetails.ofBranch(client, branchId, [for (final r in res) r['user_id'] as String]);
 
         _members.clear();
         for (final row in res) {
@@ -2124,14 +2255,14 @@ class KivoraService extends ChangeNotifier {
             memberId: memId,
             name: profile?['full_name'] as String? ?? 'Member',
             email: profile?['email'] as String? ?? '',
-            phone: profile?['phone_number'] as String? ?? '',
+            phone: private[row['user_id']]?.phone ?? '',
             branchId: branchId,
             branchName: branchData?['name'] as String? ?? 'Branch',
             role: (row['role'] as String? ?? 'member').toUpperCase(),
             status: (row['is_active'] as bool? ?? true) ? 'Active' : 'Inactive',
             photoAttached: avatar != null && avatar.isNotEmpty,
             submittedFields: {
-              if (profile?['identifier_code'] != null) 'ID': profile!['identifier_code'],
+              if (private[row['user_id']]?.identifierCode != null) 'ID': private[row['user_id']]!.identifierCode!,
             },
             joinedAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
           );
@@ -2276,7 +2407,12 @@ class KivoraService extends ChangeNotifier {
     if (_currentUserEmail.toLowerCase() == app.userEmail.toLowerCase()) {
       _currentApplication = app;
       _membershipStatus = decision;
-      if (decision == 'approved') _currentRole = 'member';
+      if (decision == 'approved') {
+        _currentRole = 'member';
+        _removedBranchName = null;
+      }
+      final i = _demoRequests.lastIndexWhere((r) => r.branchId == app.branchId && r.isOpen);
+      if (i != -1) _demoRequests[i] = _demoRequests[i].copyWith(status: decision, decidedAt: DateTime.now());
     }
     notifyListeners();
   }
@@ -2588,4 +2724,49 @@ class AttendanceResult {
     ];
     return parts.isEmpty ? 'Pending review' : parts.join(' + ');
   }
+}
+
+/// One of my membership requests, for the request history.
+class MembershipRequestRecord {
+  const MembershipRequestRecord({
+    required this.id,
+    required this.branchId,
+    required this.branchName,
+    required this.status,
+    required this.createdAt,
+    this.reason,
+    this.decidedAt,
+  });
+
+  final String id;
+  final String branchId;
+  final String branchName;
+
+  /// pending, approved, rejected, needs_information or cancelled.
+  final String status;
+  final String? reason;
+  final DateTime createdAt;
+  final DateTime? decidedAt;
+
+  bool get isOpen => status == 'pending' || status == 'needs_information';
+
+  factory MembershipRequestRecord.fromRow(Map<String, dynamic> r) => MembershipRequestRecord(
+        id: r['id'] as String,
+        branchId: r['branch_id'] as String? ?? '',
+        branchName: (r['branch_name'] as String?)?.trim().isNotEmpty == true ? r['branch_name'] as String : 'Branch',
+        status: r['status'] as String? ?? 'pending',
+        reason: r['decision_reason'] as String?,
+        createdAt: DateTime.tryParse(r['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now(),
+        decidedAt: DateTime.tryParse(r['reviewed_at']?.toString() ?? '')?.toLocal(),
+      );
+
+  MembershipRequestRecord copyWith({String? status, DateTime? decidedAt}) => MembershipRequestRecord(
+        id: id,
+        branchId: branchId,
+        branchName: branchName,
+        status: status ?? this.status,
+        createdAt: createdAt,
+        reason: reason,
+        decidedAt: decidedAt ?? this.decidedAt,
+      );
 }

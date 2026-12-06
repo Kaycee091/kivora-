@@ -8,6 +8,7 @@ import '../../../core/services/kivora_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/role_badges.dart';
 
 /// Branch directory for everyone. Members see names, emails, photos and
 /// classes; member IDs and documents are never shown here. Searching by
@@ -94,7 +95,7 @@ class _MemberDirectoryScreenState extends State<MemberDirectoryScreen> {
                         itemBuilder: (_, i) {
                           final p = people[i];
                           final subtitle = [
-                            p.email,
+                            if (p.email.isNotEmpty) p.email,
                             if (p.className.isNotEmpty) p.className,
                             // Only the server decides whether an ID is returned.
                             if (canSeeIds && p.memberId != null) 'ID ${p.memberId}',
@@ -113,8 +114,11 @@ class _MemberDirectoryScreenState extends State<MemberDirectoryScreen> {
                                 const SizedBox(width: 6),
                                 const KivoraStatusPill(status: 'active', label: 'Admin'),
                               ],
+                              const SizedBox(width: 6),
+                              Flexible(child: RoleBadges(userId: p.userId, max: 1)),
                             ]),
-                            subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            subtitle:
+                                subtitle.isEmpty ? null : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
                             trailing: p.userId == me
                                 ? null
                                 : (p.isAdmin || KivoraService().isManagerOrAdmin)
@@ -159,8 +163,11 @@ void _showProfile(BuildContext context, DirectoryMember p, bool canSeeIds) {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
           const SizedBox(height: 4),
           Text(p.isAdmin ? tr('Branch admin') : tr('Member'), style: TextStyle(color: KivoraColors.textSecondary)),
+          const SizedBox(height: 6),
+          RoleBadges(userId: p.userId, max: 5),
           const SizedBox(height: 16),
-          ListTile(dense: true, leading: const Icon(Icons.email_outlined), title: Text(p.email)),
+          if (p.email.isNotEmpty)
+            ListTile(dense: true, leading: const Icon(Icons.email_outlined), title: Text(p.email)),
           if (p.className.isNotEmpty)
             ListTile(dense: true, leading: const Icon(Icons.class_outlined), title: Text(p.className)),
           if (p.joinedAt != null)

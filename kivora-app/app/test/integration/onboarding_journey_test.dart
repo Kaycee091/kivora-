@@ -165,18 +165,7 @@ void main() {
     await tester.enterText(detailsFields.at(1), '12 Innovation Drive');
     await tester.enterText(detailsFields.at(2), '+234 800 111 2233');
 
-    // Tap Next -> Branch Admin Setup
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-    // Fill Admin details
-    final adminFields = find.byType(TextField);
-    await tester.enterText(adminFields.at(0), 'Admin Marcus');
-    await tester.enterText(adminFields.at(1), 'marcus@northtech.edu');
-    await tester.enterText(adminFields.at(2), '+234 800 999 8877');
-
+    // The details step creates the branch; there is no Add Admin step.
     // Submit Branch Creation -> Success Screen
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
     await tester.pump(const Duration(milliseconds: 900));
@@ -193,8 +182,8 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Go to Dashboard'));
     await tester.pumpAndSettle();
 
-    // The dashboard now displays the real administrator's name entered in the form
-    expect(find.text('Admin Marcus'), findsOneWidget);
+    // The dashboard shows the signed-in creator, who is now the branch admin
+    expect(find.text('New Manager'), findsOneWidget);
     // The dashboard now displays '${branchName} Branch' using the actual created branch
     expect(find.text('North Tech Academy Branch'), findsOneWidget);
     expect(find.text('Registered Members'), findsOneWidget);

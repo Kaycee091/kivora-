@@ -2,7 +2,6 @@ import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/auth_service.dart';
-import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 
 class ManagerBranchGatewayScreen extends StatelessWidget {
@@ -210,116 +209,6 @@ class ManagerBranchGatewayScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 36),
-
-              // Returning User Quick Actions
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: KivoraColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: KivoraColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('Returning User?'),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: KivoraColors.textSecondary),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => context.go('/member/home'),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: KivoraColors.borderStrong),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: Text(
-                              tr('Member Home'),
-                              style:
-                                  TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              final service = KivoraService();
-                              if (service.isManagerOrAdmin) {
-                                context.go('/manager/dashboard');
-                                return;
-                              }
-                              if (AuthService().isLiveMode && AuthService().checkSupabaseReady()) {
-                                try {
-                                  await service.resolveLiveUserState();
-                                  if (context.mounted && service.isManagerOrAdmin) {
-                                    context.go('/manager/dashboard');
-                                    return;
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Failed to load manager assignment: $e'),
-                                        backgroundColor: KivoraColors.error,
-                                        duration: const Duration(seconds: 3),
-                                      ),
-                                    );
-                                  }
-                                  return;
-                                }
-                              }
-                              if (context.mounted) {
-                                if (service.isManagerOrAdmin) {
-                                  context.go('/manager/dashboard');
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(tr('No active manager assignment found for this account.')),
-                                      backgroundColor: KivoraColors.error,
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: KivoraColors.borderStrong),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: Text(
-                              tr('Manager Dash'),
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.primary),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => context.push('/branch/status'),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: KivoraColors.borderStrong),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: Text(
-                              tr('Check Status'),
-                              style:
-                                  TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: KivoraColors.textMuted),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
 
               const SizedBox(height: 20),
               TextButton.icon(

@@ -42,7 +42,7 @@ class PreferencesService extends ChangeNotifier with WidgetsBindingObserver {
     _themeMode = switch (await storage.getString(_themeKey)) {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
-      'system' => ThemeMode.system,
+      // "System" was replaced by Default, which is the light theme.
       _ => ThemeMode.light,
     };
     final code = await storage.getString(_localeKey);
@@ -54,6 +54,7 @@ class PreferencesService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == ThemeMode.system) mode = ThemeMode.light; // Default is light
     if (mode == _themeMode) return;
     _themeMode = mode;
     await StorageService().setString(

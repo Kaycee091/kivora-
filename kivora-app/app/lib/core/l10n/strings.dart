@@ -660,7 +660,7 @@ class AppStrings {
         "Saisissez votre code d'invitation pour afficher et confirmer votre branche.",
     'Establish Your Branch': 'Créez votre branche',
     'Every presence counts.': 'Chaque présence compte.',
-    'Every presence\nbuilds a better\ntomorrow.': 'Chaque présence\nconstruit un\nmeilleur avenir.',
+    'Every presence builds a better tomorrow': 'Chaque présence construit un meilleur avenir',
     'Expiration Date': "Date d'expiration",
     'Field Input Type': 'Type de champ',
     'Field Label / Display Name *': 'Libellé du champ *',
@@ -806,7 +806,6 @@ class AppStrings {
     'School': 'École',
     'Select your role': 'Choisissez votre rôle',
     'Session Progress': 'Progression des séances',
-    'Setup or Switch Branch': 'Créer ou changer de branche',
     'Short Text': 'Texte court',
     'Show only failed or flagged checks': 'Afficher uniquement les vérifications échouées ou signalées',
     'Show this field on branch joining application': "Afficher ce champ dans la demande d'adhésion",
@@ -869,6 +868,249 @@ class AppStrings {
     'Your message was kept; tap send to try again.': 'Votre message a été conservé ; touchez Envoyer pour réessayer.',
     'Account': 'Compte',
     'Device': 'Appareil',
+    // Settings, help, privacy, voice notes, invites, reports (2026-12)
+    'Kivora': 'Kivora',
+    'The code from your invite link is filled in. Joining still needs the branch form and approval by an admin.':
+        'Le code de votre lien d\'invitation est rempli. Pour rejoindre, il faut encore remplir le formulaire de la branche et être approuvé par un administrateur.',
+    'Deleting personal messages needs the latest Kivora database update.':
+        'La suppression des messages personnels nécessite la dernière mise à jour de la base de données Kivora.',
+    'Logo size': 'Taille du logo',
+    'Preview': 'Aperçu',
+    'Share': 'Partager',
+    'Scan or paste an ID code first.': 'Scannez ou collez d\'abord un code d\'identité.',
+    'A member ID has 6 digits.': 'Un identifiant de membre comporte 6 chiffres.',
+    'Camera permission is off. Allow it in Device Permissions, or paste the code below.':
+        'L\'accès à la caméra est désactivé. Autorisez-le dans Autorisations de l\'appareil, ou collez le code ci-dessous.',
+    'The camera could not start. Paste the code below instead.':
+        'La caméra n\'a pas pu démarrer. Collez plutôt le code ci-dessous.',
+    'Or type a member ID': 'Ou saisissez un identifiant de membre',
+    'Look up': 'Rechercher',
+    'record': 'enregistrement',
+    'records': 'enregistrements',
+    'person': 'personne',
+    'people': 'personnes',
+    'Last check-in': 'Dernier pointage',
+    'session': 'séance',
+    'sessions': 'séances',
+    'Verification sessions': 'Séances de vérification',
+    'Schedule verifications, choose members and see results':
+        'Planifiez des vérifications, choisissez les membres et consultez les résultats',
+    'Tap to enlarge': 'Touchez pour agrandir',
+    'Version': 'Version',
+    'Kivora helps branches such as schools, churches and organisations take attendance they can trust. Members check in with the checks their branch chooses (Wi-Fi, location and fingerprint), carry a digital ID card, and keep in touch through branch chat, personal messages and announcements. Admins manage members, roles, schedules and verification sessions, and see reports as they happen.':
+        'Kivora aide les branches comme les écoles, les églises et les organisations à prendre des présences fiables. Les membres pointent avec les vérifications choisies par leur branche (Wi-Fi, position et empreinte digitale), ont une carte d\'identité numérique et restent en contact grâce au chat de la branche, aux messages personnels et aux annonces. Les administrateurs gèrent les membres, les rôles, les horaires et les séances de vérification, et voient les rapports en temps réel.',
+    'Open-source licences': 'Licences open source',
+    'Default': 'Par défaut',
+    'Still need help?': 'Besoin d\'aide supplémentaire ?',
+    'Questions about your branch (approvals, attendance, roles) are best answered by your branch admin. For problems with the app, email us.':
+        'Pour les questions sur votre branche (approbations, présences, rôles), adressez-vous à l\'administrateur de votre branche. Pour les problèmes avec l\'application, écrivez-nous.',
+    'Email support': 'Écrire au support',
+    'Phone notifications': 'Notifications sur le téléphone',
+    'Show Kivora notifications on this phone, even when the app is closed':
+        'Afficher les notifications Kivora sur ce téléphone, même lorsque l\'application est fermée',
+    'Notify me about': 'Me prévenir pour',
+    'These switches only change what reaches your phone. Everything still appears in the notifications list in Kivora. You can also turn notifications off for Kivora in your phone settings.':
+        'Ces interrupteurs ne changent que ce qui arrive sur votre téléphone. Tout reste visible dans la liste des notifications de Kivora. Vous pouvez aussi désactiver les notifications de Kivora dans les réglages du téléphone.',
+    'Open notifications list': 'Ouvrir la liste des notifications',
+    'This page explains what Kivora stores about you and why. Your branch admin decides which checks are used for attendance.':
+        'Cette page explique ce que Kivora enregistre à votre sujet et pourquoi. L\'administrateur de votre branche choisit les vérifications utilisées pour les présences.',
+    'My verifications': 'Mes vérifications',
+    'Verify now': 'Vérifier maintenant',
+    'All members': 'Tous les membres',
+    'members': 'membres',
+    'verified': 'vérifiés',
+    'need review': 'à examiner',
+    'Cancel this verification?': 'Annuler cette vérification ?',
+    'Everyone chosen will be told it is cancelled.': 'Toutes les personnes choisies seront prévenues de l\'annulation.',
+    'Cancel verification': 'Annuler la vérification',
+    'Verification cancelled.': 'Vérification annulée.',
+    'Members verify with the normal check-in while the session is open.':
+        'Les membres se vérifient avec le pointage habituel pendant que la séance est ouverte.',
+    'Participants': 'Participants',
+    'No participants.': 'Aucun participant.',
+    'Verification saved. The members have been notified.': 'Vérification enregistrée. Les membres ont été prévenus.',
+    'Schedule a verification': 'Planifier une vérification',
+    'Edit verification': 'Modifier la vérification',
+    'e.g. Termly ID check': 'ex. Contrôle d\'identité du trimestre',
+    'Starts': 'Début',
+    'Ends': 'Fin',
+    'Times are in this device\'s time zone.': 'Les heures sont dans le fuseau horaire de cet appareil.',
+    'Notes for members (optional)': 'Notes pour les membres (facultatif)',
+    'All members of the branch': 'Tous les membres de la branche',
+    'Everyone who is a member now': 'Toutes les personnes membres actuellement',
+    'selected': 'sélectionnés',
+    'Clear': 'Effacer',
+    'Select all': 'Tout sélectionner',
+    'Save and notify members': 'Enregistrer et prévenir les membres',
+    'Talk with everyone in your branch': 'Discutez avec toute votre branche',
+    'News from your branch': 'Les nouvelles de votre branche',
+    'Recording…': 'Enregistrement…',
+    'Send voice note': 'Envoyer le message vocal',
+    'Could not play this voice note.': 'Impossible de lire ce message vocal.',
+    'Getting started': 'Bien démarrer',
+    'How do I join a branch?': 'Comment rejoindre une branche ?',
+    'Open the invite link your branch admin shared, or choose Join a branch and type the branch code. Fill in the identification form and send it. You can use the branch once an admin approves you.':
+        'Ouvrez le lien d\'invitation partagé par l\'administrateur de votre branche, ou choisissez Rejoindre une branche et saisissez le code. Remplissez le formulaire d\'identification et envoyez-le. Vous pourrez utiliser la branche une fois approuvé par un administrateur.',
+    'How do I create a branch?': 'Comment créer une branche ?',
+    'Choose Create a branch when you sign in, then add the branch details and location. You become its admin. You can give other people admin tasks later in Settings → Permissions.':
+        'Choisissez Créer une branche à la connexion, puis ajoutez les détails et l\'emplacement de la branche. Vous en devenez l\'administrateur. Vous pourrez confier des tâches d\'administration à d\'autres personnes dans Paramètres → Autorisations.',
+    'My membership is still pending': 'Mon adhésion est toujours en attente',
+    'An admin of the branch has to approve it. You get a notification as soon as they decide.':
+        'Un administrateur de la branche doit l\'approuver. Vous recevez une notification dès sa décision.',
+    'Attendance and verification': 'Présences et vérification',
+    'How do I check in?': 'Comment pointer ?',
+    'Open Check In on the home screen. Depending on your branch, Kivora checks your Wi-Fi network, your location (within the distance the branch allows) and/or your fingerprint.':
+        'Ouvrez Pointer sur l\'écran d\'accueil. Selon votre branche, Kivora vérifie votre réseau Wi-Fi, votre position (dans la distance autorisée par la branche) et/ou votre empreinte digitale.',
+    'My check-in says "needs review"': 'Mon pointage indique « à examiner »',
+    'One of the checks could not be confirmed, for example weak GPS. Your check-in is saved and an admin reviews it.':
+        'Une des vérifications n\'a pas pu être confirmée, par exemple à cause d\'un GPS faible. Votre pointage est enregistré et un administrateur l\'examine.',
+    'What is a scheduled verification?': 'Qu\'est-ce qu\'une vérification planifiée ?',
+    'An admin can ask chosen members to verify at a set date and time. You get a notification, and it appears under My verifications. Check in while it is open to complete it.':
+        'Un administrateur peut demander à certains membres de se vérifier à une date et une heure fixées. Vous recevez une notification et elle apparaît dans Mes vérifications. Pointez pendant qu\'elle est ouverte pour la terminer.',
+    'Account and security': 'Compte et sécurité',
+    'I forgot my password': 'J\'ai oublié mon mot de passe',
+    'On the sign-in screen tap Forgot password?, enter your email and use the code we send you to choose a new password.':
+        'Sur l\'écran de connexion, touchez Mot de passe oublié ?, saisissez votre e-mail et utilisez le code reçu pour choisir un nouveau mot de passe.',
+    'I forgot my app-lock PIN': 'J\'ai oublié le code PIN de verrouillage',
+    'On the lock screen choose Forgot PIN. We email you a code; after confirming it you can set a new PIN.':
+        'Sur l\'écran de verrouillage, choisissez PIN oublié. Nous vous envoyons un code par e-mail ; après l\'avoir confirmé, vous pouvez définir un nouveau PIN.',
+    'Where is my member ID?': 'Où est mon identifiant de membre ?',
+    'Open Digital ID Card from the home screen. Your member ID is only visible to you, branch admins and roles allowed to see IDs.':
+        'Ouvrez Carte d\'identité numérique depuis l\'écran d\'accueil. Votre identifiant n\'est visible que par vous, les administrateurs de la branche et les rôles autorisés à voir les identifiants.',
+    'How do I change my photo or details?': 'Comment changer ma photo ou mes informations ?',
+    'Go to Profile → Edit Profile. Changes appear for your branch straight away.':
+        'Allez dans Profil → Modifier le profil. Les changements apparaissent tout de suite pour votre branche.',
+    'Why can\'t I send in branch chat?': 'Pourquoi je ne peux pas écrire dans le chat de la branche ?',
+    'An admin has locked the chat. Only admins and roles allowed to can send until it is unlocked.':
+        'Un administrateur a verrouillé le chat. Seuls les administrateurs et les rôles autorisés peuvent écrire jusqu\'au déverrouillage.',
+    'How do I send a voice note?': 'Comment envoyer un message vocal ?',
+    'In a chat, tap the microphone and speak, then tap send (or the bin to cancel). Kivora asks for microphone access the first time.':
+        'Dans un chat, touchez le micro et parlez, puis touchez envoyer (ou la corbeille pour annuler). Kivora demande l\'accès au micro la première fois.',
+    'Can I delete a message?': 'Puis-je supprimer un message ?',
+    'Long-press it. Delete for me hides it on your account only. Delete for everyone removes it for all, if your branch allows it; admins can always do this.':
+        'Appuyez longuement dessus. Supprimer pour moi le masque uniquement sur votre compte. Supprimer pour tout le monde le retire pour tous, si votre branche le permet ; les administrateurs peuvent toujours le faire.',
+    'I am not getting notifications': 'Je ne reçois pas de notifications',
+    'Check that notifications are allowed for Kivora in your phone settings and in Kivora under Settings → Notifications, and that you are online. Everything also stays in the notifications list in the app.':
+        'Vérifiez que les notifications sont autorisées pour Kivora dans les réglages du téléphone et dans Kivora sous Paramètres → Notifications, et que vous êtes en ligne. Tout reste aussi dans la liste des notifications de l\'application.',
+    'What we store': 'Ce que nous enregistrons',
+    'Your account: name, email address, phone number, profile photo and class or group. When you join a branch: the answers and documents you put in its identification form, and a member ID. Your use of the branch: attendance records, scheduled verifications, branch chat and personal messages, including attachments and voice notes, and your notifications.':
+        'Votre compte : nom, adresse e-mail, numéro de téléphone, photo de profil et classe ou groupe. Quand vous rejoignez une branche : les réponses et documents de son formulaire d\'identification, et un identifiant de membre. Votre utilisation de la branche : présences, vérifications planifiées, chat de la branche et messages personnels, y compris pièces jointes et messages vocaux, et vos notifications.',
+    'Check-in information': 'Informations de pointage',
+    'When you check in, the app records the checks your branch uses: your GPS position with its accuracy and distance from the branch, the name and identifier of the Wi-Fi network you are on, and whether the fingerprint check passed. Location is only read while you check in (and, for admins, while setting the branch location).':
+        'Quand vous pointez, l\'application enregistre les vérifications utilisées par votre branche : votre position GPS avec sa précision et la distance à la branche, le nom et l\'identifiant du réseau Wi-Fi utilisé, et le résultat de la vérification d\'empreinte. La position n\'est lue que pendant le pointage (et, pour les administrateurs, lors du réglage de l\'emplacement de la branche).',
+    'Fingerprint and app-lock PIN': 'Empreinte digitale et PIN de verrouillage',
+    'Fingerprint checks are done by your phone. Kivora never receives your fingerprint, only whether the check passed. Your app-lock PIN is kept on this device only, as a salted PBKDF2 hash in the phone\'s secure storage; the PIN itself is not stored.':
+        'La vérification d\'empreinte est faite par votre téléphone. Kivora ne reçoit jamais votre empreinte, seulement le résultat. Votre PIN de verrouillage reste uniquement sur cet appareil, sous forme de hachage PBKDF2 salé dans le stockage sécurisé du téléphone ; le PIN lui-même n\'est pas enregistré.',
+    'Who can see your information': 'Qui peut voir vos informations',
+    'Other members of your branch see your name and photo in the app. Your phone number, member ID and identification form are only available to you, the branch admin and roles the admin allows to see them, and the database enforces this. Personal messages are visible only to the two people in the conversation.':
+        'Les autres membres de votre branche voient votre nom et votre photo dans l\'application. Votre numéro de téléphone, votre identifiant de membre et votre formulaire d\'identification ne sont accessibles qu\'à vous, à l\'administrateur de la branche et aux rôles qu\'il autorise, et la base de données l\'impose. Les messages personnels ne sont visibles que par les deux personnes de la conversation.',
+    'Services we use': 'Services utilisés',
+    'Data is stored with Supabase (database, sign-in and file storage). Emails such as sign-in codes are sent through Brevo. Phone notifications are delivered through Google Firebase Cloud Messaging, which receives the notification text and a device token. Kivora does not sell your data or use it for advertising.':
+        'Les données sont stockées chez Supabase (base de données, connexion et fichiers). Les e-mails comme les codes de connexion sont envoyés via Brevo. Les notifications sur téléphone passent par Google Firebase Cloud Messaging, qui reçoit le texte de la notification et un jeton d\'appareil. Kivora ne vend pas vos données et ne les utilise pas pour de la publicité.',
+    'Security': 'Sécurité',
+    'The app talks to the Kivora database over encrypted connections (HTTPS). Files such as identification documents and chat and personal message attachments are kept in private storage and opened with short-lived links. Profile photos and branch logos are stored so that anyone with their link can open them. Admin actions are recorded in the branch audit log.':
+        'L\'application communique avec la base de données Kivora par des connexions chiffrées (HTTPS). Les fichiers comme les documents d\'identité et les pièces jointes du chat et des messages personnels sont dans un stockage privé et s\'ouvrent avec des liens à durée limitée. Les photos de profil et les logos de branche sont stockés de sorte que toute personne disposant de leur lien peut les ouvrir. Les actions des administrateurs sont inscrites dans le journal d\'audit de la branche.',
+    'How long we keep it': 'Durée de conservation',
+    'Records are kept while your account and branch exist. If you leave or are removed from a branch, past attendance and messages stay in that branch\'s records. Messages you delete for everyone are removed for all participants.':
+        'Les données sont conservées tant que votre compte et votre branche existent. Si vous quittez une branche ou en êtes retiré, les présences et messages passés restent dans les archives de cette branche. Les messages supprimés pour tout le monde sont retirés pour tous les participants.',
+    'Your choices': 'Vos choix',
+    'You can edit your profile at any time, turn notifications on or off by type in Settings → Notifications, and turn off location, camera, microphone or notification access in your phone settings. The app does not yet have a button to delete your account: email us and we will handle the request.':
+        'Vous pouvez modifier votre profil à tout moment, activer ou désactiver les notifications par type dans Paramètres → Notifications, et couper l\'accès à la position, la caméra, le micro ou les notifications dans les réglages du téléphone. L\'application n\'a pas encore de bouton pour supprimer votre compte : écrivez-nous et nous traiterons la demande.',
+    'Personal messages': 'Messages personnels',
+    'Attendance, schedules and verifications': 'Présences, horaires et vérifications',
+    'Membership and requests': 'Adhésions et demandes',
+    'Roles and permissions': 'Rôles et autorisations',
+    'Branch updates': 'Nouvelles de la branche',
+    'Who attended': 'Qui était présent',
+    'All check-ins': 'Tous les pointages',
+    'Late arrivals': 'Arrivées en retard',
+    'On-time check-ins': 'Pointages à l\'heure',
+    'Needs review': 'À examiner',
+    'Sessions': 'Séances',
+    'Time spent': 'Temps passé',
+    // Browser notifications
+    'Browser notifications are on': 'Notifications du navigateur activées',
+    'Kivora can show notifications in this browser, even when the tab is closed.':
+        'Kivora peut afficher des notifications dans ce navigateur, même lorsque l’onglet est fermé.',
+    'Blocked by this browser': 'Bloquées par ce navigateur',
+    'Notifications for this site are blocked. Allow them in the browser’s site settings, then reload the page.':
+        'Les notifications de ce site sont bloquées. Autorisez-les dans les paramètres du site du navigateur, puis rechargez la page.',
+    'Browser notifications are off': 'Notifications du navigateur désactivées',
+    'Turn them on to get Kivora notifications in this browser.':
+        'Activez-les pour recevoir les notifications Kivora dans ce navigateur.',
+    'Turn on': 'Activer',
+    // Membership, roles, settings, banner and notifications
+    'Your role': 'Votre rôle',
+    'This role does not open any extra pages.': "Ce rôle n'ouvre aucune page supplémentaire.",
+    'View and remove members': 'Voir et retirer des membres',
+    'View members': 'Voir les membres',
+    'Verify Digital ID': "Vérifier l'identifiant numérique",
+    'Check a member’s ID': "Vérifier l'identifiant d'un membre",
+    'Create and manage sessions': 'Créer et gérer les sessions',
+    'Edit the branch timetable': "Modifier l'emploi du temps de la branche",
+    'Post to the whole branch': 'Publier pour toute la branche',
+    'Roles': 'Rôles',
+    'Give roles to members or take them away': 'Attribuer ou retirer des rôles aux membres',
+    'Pin, tag and remove messages': 'Épingler, mentionner et supprimer des messages',
+    'Send while the chat is locked': 'Envoyer quand la discussion est verrouillée',
+    'Accepted': 'Acceptée',
+    'Not accepted': 'Non acceptée',
+    'Cancelled': 'Annulée',
+    'More information needed': "Plus d'informations nécessaires",
+    'Cancel request?': 'Annuler la demande ?',
+    'Your request to join {branch} will be withdrawn. You can send a new one later.':
+        'Votre demande pour rejoindre {branch} sera retirée. Vous pourrez en envoyer une nouvelle plus tard.',
+    'Cancel request': 'Annuler la demande',
+    'Request cancelled.': 'Demande annulée.',
+    'All': 'Toutes',
+    'You have not sent any membership requests yet.': "Vous n'avez encore envoyé aucune demande d'adhésion.",
+    'No requests here.': 'Aucune demande ici.',
+    'Sent': 'Envoyée le',
+    'Decided': 'Décidée le',
+    'unread': 'non lues',
+    'You are no longer a member of this branch.': "Vous n'êtes plus membre de cette branche.",
+    'You are no longer a member of {branch}.': "Vous n'êtes plus membre de {branch}.",
+    'Your access to its members, chat, attendance and other branch information has ended. You can ask to join again; an admin has to approve it.':
+        "Votre accès à ses membres, à la discussion, aux présences et aux autres informations de la branche a pris fin. "
+            "Vous pouvez demander à la rejoindre à nouveau ; un administrateur doit l'approuver.",
+    'Join or create a branch': 'Rejoindre ou créer une branche',
+    'Membership & account': 'Adhésion et compte',
+    'Leave {branch}?': 'Quitter {branch} ?',
+    'You will stop being a member straight away: no more access to its members, chat, attendance, documents or roles. Your Kivora account stays, and your past records are kept. To come back you will need to ask to join again and be approved by an admin.':
+        "Vous cesserez immédiatement d'être membre : plus d'accès à ses membres, à la discussion, aux présences, "
+            "aux documents ni aux rôles. Votre compte Kivora reste, et votre historique est conservé. Pour revenir, "
+            "vous devrez redemander à rejoindre la branche et être approuvé par un administrateur.",
+    'Leave branch': 'Quitter la branche',
+    'Your account has been deactivated.': 'Votre compte a été désactivé.',
+    'your branch': 'votre branche',
+    'Branch membership': 'Adhésion à la branche',
+    'You are an admin of {branch}.': 'Vous êtes administrateur de {branch}.',
+    'You are a member of {branch}.': 'Vous êtes membre de {branch}.',
+    'You are not a member of a branch right now.': "Vous n'êtes membre d'aucune branche pour le moment.",
+    'Leaving ends your access to this branch only. Your account and past records stay.':
+        'Quitter met fin à votre accès à cette branche uniquement. Votre compte et votre historique restent.',
+    'Branch admins cannot leave their own branch.': 'Les administrateurs ne peuvent pas quitter leur propre branche.',
+    'Deactivate account': 'Désactiver le compte',
+    'Deactivating is different from leaving a branch. You will be signed out on every device and will not be able to sign in again. Your memberships, roles and pending requests end; your records are kept for the branches that need them. Nothing is deleted.':
+        "Désactiver est différent de quitter une branche. Vous serez déconnecté sur tous les appareils et ne pourrez "
+            "plus vous connecter. Vos adhésions, rôles et demandes en attente prennent fin ; vos données sont conservées "
+            "pour les branches qui en ont besoin. Rien n'est supprimé.",
+    'Deactivate your account?': 'Désactiver votre compte ?',
+    'You will be signed out everywhere and cannot sign in again with this account.':
+        'Vous serez déconnecté partout et ne pourrez plus vous connecter avec ce compte.',
+    'Your password': 'Votre mot de passe',
+    'I understand that I will not be able to sign in again.': 'Je comprends que je ne pourrai plus me connecter.',
+    'Deactivate': 'Désactiver',
+    'Request history': 'Historique des demandes',
+    'No decided requests yet.': 'Aucune demande traitée pour le moment.',
+    'You no longer have access to that page.': "Vous n'avez plus accès à cette page.",
+    'Home banner': "Bannière d'accueil",
+    'Banner text': 'Texte de la bannière',
+    'Shown on every member’s home screen. Leave empty to use the default text.':
+        "Affichée sur l'écran d'accueil de chaque membre. Laissez vide pour utiliser le texte par défaut.",
+    'Use the default text': 'Utiliser le texte par défaut',
+    'Only branch admins can change this role’s name and permissions. You can give it to members or take it away.':
+        'Seuls les administrateurs peuvent modifier le nom et les permissions de ce rôle. Vous pouvez l’attribuer à des membres ou le leur retirer.',
   };
 }
 

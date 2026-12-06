@@ -24,7 +24,7 @@ class RolePermissionsScreen extends StatelessWidget {
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, 'Role Permissions',
           onBack: () => context.canPop() ? context.pop() : context.go('/manager/settings')),
-      floatingActionButton: branch == null
+      floatingActionButton: branch == null || !KivoraService().isManagerOrAdmin
           ? null
           : FloatingActionButton.extended(
               backgroundColor: KivoraColors.primary,

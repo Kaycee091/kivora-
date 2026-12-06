@@ -30,7 +30,9 @@ class DirectoryMember {
     this.joinedAt,
   });
 
-  String get displayName => fullName.trim().isEmpty ? email : fullName;
+  /// Email and class are empty when the viewer may not see them (the server
+  /// only returns them to the person, admins and roles allowed to see details).
+  String get displayName => fullName.trim().isNotEmpty ? fullName : (email.isNotEmpty ? email : 'Member');
 
   factory DirectoryMember.fromRow(Map<String, dynamic> r) => DirectoryMember(
         userId: r['user_id'] as String,
@@ -59,11 +61,21 @@ class DirectoryService {
     final q = query.trim();
     if (!_live) {
       final lower = q.toLowerCase();
+      // Same rule as the server: other members only see names and photos.
+      final details = KivoraService().isManagerOrAdmin || PermissionService().has(Perm.viewMemberIds);
+      final me = AuthService().currentUserId;
       return KivoraService()
           .members
           .where((m) => m.branchId == branchId && m.status == 'Active')
-          .where((m) => lower.isEmpty || m.name.toLowerCase().contains(lower) || m.email.toLowerCase().contains(lower))
-          .map((m) => DirectoryMember(userId: m.memberId, fullName: m.name, email: m.email, joinedAt: m.joinedAt))
+          .where((m) =>
+              lower.isEmpty ||
+              m.name.toLowerCase().contains(lower) ||
+              (details && m.email.toLowerCase().contains(lower)))
+          .map((m) => DirectoryMember(
+              userId: m.memberId,
+              fullName: m.name,
+              email: details || m.memberId == me ? m.email : '',
+              joinedAt: m.joinedAt))
           .toList();
     }
     try {

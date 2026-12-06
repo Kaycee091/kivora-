@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'private_details.dart';
 import 'auth_service.dart';
 import 'kivora_service.dart';
 
@@ -216,6 +217,34 @@ class ClassItem {
         instructorId: r['instructor_id'] as String?,
         instructorName: _map(r['instructor'])?['full_name'] as String?,
       );
+}
+
+/// One attendance record as shown in a report drill-down.
+class ReportRecord {
+  final String id;
+  final String userId;
+  final String name;
+  final String? avatarUrl;
+  final DateTime checkIn;
+  final DateTime? checkOut;
+  final String status; // present | late | needs_review | …
+  final String verification; // passed | needs_review | failed | …
+  final int? durationSeconds;
+
+  const ReportRecord({
+    required this.id,
+    required this.userId,
+    required this.name,
+    this.avatarUrl,
+    required this.checkIn,
+    this.checkOut,
+    required this.status,
+    required this.verification,
+    this.durationSeconds,
+  });
+
+  bool get needsReview => verification == 'needs_review' || status == 'needs_review';
+  bool get failed => verification == 'failed';
 }
 
 class SessionItem {
@@ -849,19 +878,37 @@ class BranchDataService extends ChangeNotifier {
         return rows.map(NotificationItem.fromRow).toList();
       }, 'Could not load notifications.');
 
+  /// Bumped whenever my notifications change (read, deleted, or a realtime
+  /// update), so the unread badge and the list refresh without reloading
+  /// every other branch screen.
+  final ValueNotifier<int> notificationsRevision = ValueNotifier(0);
+  void notifyNotificationsChanged() => notificationsRevision.value++;
+
+  /// Exact number of my unread notifications. Throws when it cannot be read,
+  /// so callers keep the last known value instead of showing 0.
   Future<int> unreadNotificationCount() async {
     if (!isLive) {
       _seedDemo();
-      return _demoNotifications.where((n) => !n.isRead).length;
+      return _demoNotifications.where((n) => !n.isRead).map((n) => n.id).toSet().length;
     }
     if (!AuthService().checkSupabaseReady()) return 0;
-    try {
-      final rows = await _db.from('notifications').select('id').eq('user_id', _uid).eq('is_read', false).limit(100);
-      return rows.length;
-    } catch (_) {
-      return 0;
-    }
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return 0;
+    return await _db.from('notifications').count(CountOption.exact).eq('user_id', uid).eq('is_read', false);
   }
+
+  /// Marks every unread notification of mine as read (not just the ones loaded).
+  Future<void> markAllNotificationsRead() => _guard(() async {
+        if (!isLive) {
+          for (final n in _demoNotifications) {
+            n.isRead = true;
+          }
+        } else {
+          await _db.from('notifications').update({'is_read': true}).eq('user_id', _uid).eq('is_read', false);
+        }
+        notifyNotificationsChanged();
+        notifyListeners();
+      }, 'Could not update notifications.');
 
   Future<void> markNotificationsRead(List<String> ids) => _guard(() async {
         if (ids.isEmpty) return;
@@ -869,20 +916,24 @@ class BranchDataService extends ChangeNotifier {
           for (final n in _demoNotifications) {
             if (ids.contains(n.id)) n.isRead = true;
           }
+          notifyNotificationsChanged();
           notifyListeners();
           return;
         }
         await _db.from('notifications').update({'is_read': true}).inFilter('id', ids);
+        notifyNotificationsChanged();
         notifyListeners();
       }, 'Could not update notifications.');
 
   Future<void> deleteNotification(String id) => _guard(() async {
         if (!isLive) {
           _demoNotifications.removeWhere((n) => n.id == id);
+          notifyNotificationsChanged();
           notifyListeners();
           return;
         }
         await _db.from('notifications').delete().eq('id', id);
+        notifyNotificationsChanged();
         notifyListeners();
       }, 'Could not delete the notification.');
 
@@ -1227,6 +1278,7 @@ class BranchDataService extends ChangeNotifier {
           notifyListeners();
           return;
         }
+        final allPermissions = Set<String>.of(permissionIds);
         String roleId;
         if (id == null) {
           final row = await _db
@@ -1246,7 +1298,15 @@ class BranchDataService extends ChangeNotifier {
               .from('role_definitions')
               .update({'name': name.trim(), 'description': description?.trim(), 'color': color}).eq('id', id);
           roleId = id;
-          await _db.from('role_permissions').delete().eq('role_id', roleId);
+          final existing = {
+            for (final r in await _db.from('role_permissions').select('permission_id').eq('role_id', roleId))
+              r['permission_id'] as String
+          };
+          final removed = existing.difference(permissionIds);
+          if (removed.isNotEmpty) {
+            await _db.from('role_permissions').delete().eq('role_id', roleId).inFilter('permission_id', removed.toList());
+          }
+          permissionIds = permissionIds.difference(existing);
         }
         if (permissionIds.isNotEmpty) {
           await _db
@@ -1254,7 +1314,7 @@ class BranchDataService extends ChangeNotifier {
               .insert(permissionIds.map((p) => {'role_id': roleId, 'permission_id': p}).toList());
         }
         await _audit(branchId, id == null ? 'role.created' : 'role.updated', 'role_definitions', roleId,
-            {'name': name.trim(), 'permissions': permissionIds.toList()});
+            {'name': name.trim(), 'permissions': allPermissions.toList()});
         notifyListeners();
       }, 'Could not save the role.');
 
@@ -1296,6 +1356,8 @@ class BranchDataService extends ChangeNotifier {
         description: 'Pin messages, tag members and delete any chat message'),
     PermissionItem(
         id: 'schedules.create_session', category: 'Schedules', description: 'Create sessions and edit the timetable'),
+    PermissionItem(
+        id: 'roles.manage_permissions', category: 'Roles', description: 'Configure custom roles and delegated rights'),
   ];
 
   // ---------------- Members & documents ----------------
@@ -1317,18 +1379,19 @@ class BranchDataService extends ChangeNotifier {
         }
         var q = _db
             .from('user_branch_assignments')
-            .select(
-                'id, user_id, role, is_active, created_at, profiles(full_name, email, phone_number, avatar_url, identifier_code)')
+            .select('id, user_id, role, is_active, created_at, profiles(full_name, email, avatar_url)')
             .eq('branch_id', branchId);
         if (!includeInactive) q = q.eq('is_active', true);
         final rows = await q.order('created_at', ascending: false);
+        final private = await PrivateDetails.ofBranch(_db, branchId, [for (final r in rows) r['user_id'] as String]);
         return rows.map((r) {
           final p = _map(r['profiles']);
+          final extra = private[r['user_id'] as String];
           return BranchMemberItem(
             assignmentId: r['id'] as String,
             person: PersonRef.from(r['user_id'] as String, p),
-            phone: p?['phone_number'] as String?,
-            identifierCode: p?['identifier_code'] as String?,
+            phone: extra?.phone,
+            identifierCode: extra?.identifierCode,
             role: r['role'] as String? ?? 'member',
             isActive: r['is_active'] as bool? ?? false,
             joinedAt: _ts(r['created_at']) ?? DateTime.now(),
@@ -1430,7 +1493,86 @@ class BranchDataService extends ChangeNotifier {
 
   // ---------------- Reports ----------------
 
-  Future<BranchStats> fetchBranchStats(String branchId, {required DateTime from, required DateTime to}) =>
+  // Screens shown together (dashboard counters and shortcuts) ask for the same
+  // stats at the same moment; they share one request. Any data change clears it.
+  final Map<String, (DateTime, Future<BranchStats>)> _statsShared = {};
+
+  @override
+  void notifyListeners() {
+    _statsShared.clear();
+    super.notifyListeners();
+  }
+
+  /// What changed most recently in the branch (live updates); screens may
+  /// use it to skip reloads that do not concern them.
+  Set<String> lastChangedTopics = const {};
+
+  /// Called by the live-update service when other people changed branch data.
+  void changed(Set<String> topics) {
+    lastChangedTopics = topics;
+    notifyListeners();
+  }
+
+  /// The attendance records behind the report numbers for [from]–[to]
+  /// (same period and rules as [fetchBranchStats]), newest first.
+  Future<List<ReportRecord>> fetchReportRecords(String branchId, {required DateTime from, required DateTime to}) =>
+      _guard(() async {
+        if (!isLive) {
+          return KivoraService()
+              .attendanceRecords
+              .where((r) => r.branchId == branchId && !r.signInTime.isBefore(from) && r.signInTime.isBefore(to))
+              .map((r) => ReportRecord(
+                    id: r.id,
+                    userId: r.memberId,
+                    name: r.memberName,
+                    checkIn: r.signInTime,
+                    checkOut: r.signOutTime,
+                    status: r.status,
+                    verification: r.verificationStatus,
+                    durationSeconds: r.signOutTime?.difference(r.signInTime).inSeconds,
+                  ))
+              .toList()
+            ..sort((a, b) => b.checkIn.compareTo(a.checkIn));
+        }
+        final rows = await _db
+            .from('attendance_records')
+            .select(
+                'id, user_id, check_in_time, check_out_time, duration_seconds, status, overall_verification_status, '
+                'member:profiles!attendance_records_user_id_fkey(full_name, avatar_url)')
+            .eq('branch_id', branchId)
+            .gte('check_in_time', from.toUtc().toIso8601String())
+            .lt('check_in_time', to.toUtc().toIso8601String())
+            .order('check_in_time', ascending: false)
+            .limit(5000);
+        return [
+          for (final r in rows)
+            ReportRecord(
+              id: r['id'] as String,
+              userId: r['user_id'] as String,
+              name: ((r['member'] as Map?)?['full_name'] as String?)?.trim().isNotEmpty == true
+                  ? (r['member'] as Map)['full_name'] as String
+                  : 'Member',
+              avatarUrl: (r['member'] as Map?)?['avatar_url'] as String?,
+              checkIn: DateTime.parse(r['check_in_time'] as String).toLocal(),
+              checkOut: DateTime.tryParse(r['check_out_time']?.toString() ?? '')?.toLocal(),
+              status: r['status'] as String? ?? '',
+              verification: r['overall_verification_status'] as String? ?? '',
+              durationSeconds: (r['duration_seconds'] as num?)?.toInt(),
+            ),
+        ];
+      }, 'Could not load the report records.');
+
+  Future<BranchStats> fetchBranchStats(String branchId, {required DateTime from, required DateTime to}) {
+    final key = '$branchId|${from.toIso8601String()}|${to.toIso8601String()}';
+    final hit = _statsShared[key];
+    if (hit != null && DateTime.now().difference(hit.$1) < const Duration(seconds: 5)) return hit.$2;
+    final future = _fetchBranchStats(branchId, from: from, to: to);
+    _statsShared[key] = (DateTime.now(), future);
+    future.then<void>((_) {}, onError: (Object _) => _statsShared.remove(key));
+    return future;
+  }
+
+  Future<BranchStats> _fetchBranchStats(String branchId, {required DateTime from, required DateTime to}) =>
       _guard(() async {
         if (!isLive) {
           final recs = KivoraService()

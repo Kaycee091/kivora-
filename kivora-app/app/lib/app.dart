@@ -7,6 +7,7 @@ import 'core/services/app_lock_service.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/branch_profile_service.dart';
 import 'core/services/preferences_service.dart';
+import 'core/services/push_service.dart';
 import 'core/theme/kivora_theme.dart';
 
 class KivoraApp extends ConsumerWidget {
@@ -52,6 +53,7 @@ class KivoraApp extends ConsumerWidget {
         final theme = _theme!;
         return MaterialApp.router(
           title: 'Kivora',
+          scaffoldMessengerKey: kivoraMessengerKey,
           debugShowCheckedModeBanner: false,
           theme: theme,
           darkTheme: theme,

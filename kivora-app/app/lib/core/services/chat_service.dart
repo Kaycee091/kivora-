@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'auth_service.dart';
+import 'storage_upload.dart';
 import 'kivora_service.dart';
 
 /// One branch chat message.
@@ -21,6 +22,9 @@ class ChatMessage {
   final String? attachmentName;
   final String? attachmentMime;
   final int? attachmentSize;
+
+  /// Length of a voice note (null for other messages, or before migration 00019).
+  final int? voiceDurationMs;
   final bool mentionAll;
   final List<String> mentions;
   final bool isPinned;
@@ -38,6 +42,7 @@ class ChatMessage {
     this.attachmentName,
     this.attachmentMime,
     this.attachmentSize,
+    this.voiceDurationMs,
     this.mentionAll = false,
     this.mentions = const [],
     this.isPinned = false,
@@ -47,6 +52,12 @@ class ChatMessage {
 
   bool get hasAttachment => attachmentPath != null;
   bool get isImage => (attachmentMime ?? '').startsWith('image/');
+
+  /// A recorded voice note (sent from the microphone button).
+  bool get isVoice =>
+      hasAttachment &&
+      (voiceDurationMs != null ||
+          ((attachmentMime ?? '').startsWith('audio/') && (attachmentName ?? '').startsWith('voice-note')));
 
   static const columns = 'id, branch_id, sender_id, body, attachment_path, attachment_name, attachment_mime, '
       'attachment_size, mention_all, mentions, is_pinned, deleted_for_everyone, created_at, '
@@ -66,6 +77,7 @@ class ChatMessage {
       attachmentName: r['attachment_name'] as String?,
       attachmentMime: r['attachment_mime'] as String?,
       attachmentSize: (r['attachment_size'] as num?)?.toInt(),
+      voiceDurationMs: (r['voice_duration_ms'] as num?)?.toInt(),
       mentionAll: r['mention_all'] as bool? ?? false,
       mentions: [for (final m in (r['mentions'] as List? ?? const [])) m.toString()],
       isPinned: r['is_pinned'] as bool? ?? false,
@@ -85,6 +97,7 @@ class ChatMessage {
         attachmentName: deleted == true ? null : attachmentName,
         attachmentMime: deleted == true ? null : attachmentMime,
         attachmentSize: deleted == true ? null : attachmentSize,
+        voiceDurationMs: deleted == true ? null : voiceDurationMs,
         mentionAll: deleted == true ? false : mentionAll,
         mentions: deleted == true ? const [] : mentions,
         isPinned: deleted == true ? false : (isPinned ?? this.isPinned),
@@ -124,6 +137,10 @@ class ChatFiles {
     'zip': 'application/zip',
     'mp3': 'audio/mpeg',
     'm4a': 'audio/mp4',
+    'aac': 'audio/aac',
+    'ogg': 'audio/ogg',
+    'wav': 'audio/wav',
+    'webm': 'audio/webm',
     'mp4': 'video/mp4',
     'mov': 'video/quicktime',
   };
@@ -192,6 +209,23 @@ class ChatService extends ChangeNotifier {
   SupabaseClient get _db => Supabase.instance.client;
   String get _me => AuthService().currentUserId ?? 'me';
 
+  // Migration 00019 adds chat_messages.voice_duration_ms. Until it is applied
+  // the chat keeps working without it (voice notes still send as audio).
+  static bool _hasVoiceColumn = true;
+  static String get _cols => _hasVoiceColumn ? '${ChatMessage.columns}, voice_duration_ms' : ChatMessage.columns;
+
+  /// Runs [q] with the voice column, or without it on an older database.
+  Future<T> _withCols<T>(Future<T> Function(String cols) q) async {
+    if (!_hasVoiceColumn) return q(_cols);
+    try {
+      return await q(_cols);
+    } on PostgrestException catch (e) {
+      if (e.code != '42703' && e.code != 'PGRST204') rethrow;
+      _hasVoiceColumn = false;
+      return q(_cols);
+    }
+  }
+
   // In-memory store used only when there is no database (widget tests).
   static final Map<String, List<ChatMessage>> _memory = {};
   static final Set<String> _memoryHidden = {};
@@ -229,12 +263,12 @@ class ChatService extends ChangeNotifier {
       if (!_live) {
         _messages = (_memory[branchId] ?? []).where((m) => !_memoryHidden.contains(m.id)).toList();
       } else {
-        final rows = await _db
+        final rows = await _withCols((cols) => _db
             .from('chat_messages')
-            .select(ChatMessage.columns)
+            .select(cols)
             .eq('branch_id', branchId)
             .order('created_at', ascending: false)
-            .limit(200);
+            .limit(200));
         final hidden = await _db.from('chat_message_hidden').select('message_id').eq('user_id', _me);
         final hiddenIds = {for (final h in hidden) h['message_id'] as String};
         _messages = rows.map(ChatMessage.fromRow).where((m) => !hiddenIds.contains(m.id)).toList().reversed.toList();
@@ -289,7 +323,7 @@ class ChatService extends ChangeNotifier {
   Future<void> _onRemote(String? id) async {
     if (id == null || _branchId == null) return;
     try {
-      final row = await _db.from('chat_messages').select(ChatMessage.columns).eq('id', id).maybeSingle();
+      final row = await _withCols((cols) => _db.from('chat_messages').select(cols).eq('id', id).maybeSingle());
       if (row == null) return;
       _upsert(ChatMessage.fromRow(row));
     } catch (e) {
@@ -316,6 +350,7 @@ class ChatService extends ChangeNotifier {
     ChatAttachment? attachment,
     List<String> mentions = const [],
     bool mentionAll = false,
+    int? voiceDurationMs,
   }) async {
     final branchId = _branchId;
     if (branchId == null) throw StateError('Open a branch chat first.');
@@ -342,6 +377,7 @@ class ChatService extends ChangeNotifier {
         attachmentName: attachment?.name,
         attachmentMime: mime,
         attachmentSize: attachment?.bytes.length,
+        voiceDurationMs: voiceDurationMs,
         mentionAll: mentionAll,
         mentions: mentions,
         createdAt: DateTime.now(),
@@ -352,10 +388,14 @@ class ChatService extends ChangeNotifier {
     }
 
     if (attachment != null) {
-      await _uploadWithProgress(path!, attachment.bytes, mime!);
+      await uploadWithProgress(_db, bucket: 'chat-attachments', path: path!, bytes: attachment.bytes, mime: mime!,
+          onProgress: (p) {
+        uploadProgress = p;
+        notifyListeners();
+      });
     }
     try {
-      final row = await _db
+      final row = await _withCols((cols) => _db
           .from('chat_messages')
           .insert({
             'branch_id': branchId,
@@ -369,9 +409,10 @@ class ChatService extends ChangeNotifier {
             },
             if (mentionAll) 'mention_all': true,
             if (mentions.isNotEmpty) 'mentions': mentions,
+            if (voiceDurationMs != null && cols.contains('voice_duration_ms')) 'voice_duration_ms': voiceDurationMs,
           })
-          .select(ChatMessage.columns)
-          .single();
+          .select(cols)
+          .single());
       _upsert(ChatMessage.fromRow(row));
     } on PostgrestException catch (e) {
       if (path != null) {
@@ -384,56 +425,6 @@ class ChatService extends ChangeNotifier {
         throw StateError('You cannot send this message. The chat may be locked, or tagging is for admins only.');
       }
       throw StateError('Could not send the message. Please try again.');
-    }
-  }
-
-  /// Streams the file to Supabase Storage so real upload progress can be shown.
-  Future<void> _uploadWithProgress(String path, Uint8List bytes, String mime) async {
-    final token = _db.auth.currentSession?.accessToken;
-    if (token == null) throw StateError('Please sign in again.');
-    final uri = Uri.parse('${_db.storage.url}/object/chat-attachments/$path');
-    final req = http.StreamedRequest('POST', uri)
-      ..headers.addAll({
-        if (_db.storage.headers['apikey'] != null) 'apikey': _db.storage.headers['apikey']!,
-        'Authorization': 'Bearer $token',
-        'Content-Type': mime,
-        'x-upsert': 'false',
-        'cache-control': 'max-age=3600',
-      })
-      ..contentLength = bytes.length;
-    uploadProgress = 0;
-    notifyListeners();
-    final client = http.Client();
-    try {
-      final responseFuture = client.send(req);
-      const chunk = 64 * 1024;
-      for (var offset = 0; offset < bytes.length; offset += chunk) {
-        final end = offset + chunk > bytes.length ? bytes.length : offset + chunk;
-        req.sink.add(bytes.sublist(offset, end));
-        uploadProgress = end / bytes.length;
-        notifyListeners();
-        await Future<void>.delayed(Duration.zero);
-      }
-      await req.sink.close();
-      final res = await responseFuture;
-      final body = await res.stream.bytesToString();
-      if (res.statusCode >= 300) {
-        debugPrint('[Kivora] chat upload failed: ${res.statusCode} $body');
-        if (res.statusCode == 413) throw StateError('Files must be 25 MB or smaller.');
-        if (res.statusCode == 403 || res.statusCode == 401) {
-          throw StateError('You cannot send files here right now (the chat may be locked).');
-        }
-        throw StateError('The file could not be uploaded. Please try again.');
-      }
-    } on StateError {
-      rethrow;
-    } catch (e) {
-      debugPrint('[Kivora] chat upload error: $e');
-      throw StateError('The file could not be uploaded. Check your connection and try again.');
-    } finally {
-      client.close();
-      uploadProgress = null;
-      notifyListeners();
     }
   }
 
@@ -536,14 +527,11 @@ class ChatService extends ChangeNotifier {
 
   Future<String?> previewUrl(ChatMessage m) {
     final path = m.attachmentPath;
-    if (!_live || path == null || !m.isImage) return Future.value(null);
+    if (!_live || path == null || !(m.isImage || m.isVoice)) return Future.value(null);
     final cached = _previews[path];
     if (cached != null && DateTime.now().isBefore(cached.$1)) return cached.$2;
-    final future = _db.storage
-        .from('chat-attachments')
-        .createSignedUrl(path, 3600)
-        .then<String?>((u) => u)
-        .catchError((Object _) {
+    final future =
+        _db.storage.from('chat-attachments').createSignedUrl(path, 3600).then<String?>((u) => u).catchError((Object _) {
       _previews.remove(path); // try again on the next build
       return null;
     });

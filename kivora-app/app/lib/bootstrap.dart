@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/services/auth_service.dart';
+import 'core/services/branch_live_service.dart';
 import 'core/services/kivora_service.dart';
 import 'core/services/preferences_service.dart';
 import 'core/services/push_service.dart';
+import 'core/services/notification_center.dart';
 import 'app.dart';
+import 'core/services/invite_link.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +48,11 @@ Future<void> bootstrap() async {
       AuthService().setLiveBackendConfigured(true);
       // Phone push notifications (Android now; iOS once its Firebase file is added).
       unawaited(PushService().start());
+      NotificationCenter(); // unread badge: follows sign-in and stays live
+      // Live updates from other people in the branch.
+      BranchLiveService();
+      // An invite link opened before the app was closed (e.g. during sign-up).
+      unawaited(InviteLink.restore());
       debugPrint(
           '[Kivora] Supabase live backend initialized successfully for project: bbgecpfqfoqlmzzbfeyu ($supabaseUrl).');
     } catch (e) {

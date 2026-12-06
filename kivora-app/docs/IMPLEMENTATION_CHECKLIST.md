@@ -58,9 +58,56 @@ The `ios/` project was generated with `flutter create --platforms=ios`. It has t
 
 - Push notifications (Firebase project `kivora-afd3f`):
   - **App (Android):** `google-services.json` is in `android/app`. The app registers its token after sign-in and removes it on sign-out (`PushService`). Not yet tested on a phone.
-  - **Database:** migration `00018_push_notifications.sql` adds `push_tokens`, `notifications.push_sent_at` and the register/unregister/claim functions. Checked with the PGlite harness (200/200). **Not applied to the live project yet.**
+  - **Database:** migration `00018_push_notifications.sql` adds `push_tokens`, `notifications.push_sent_at` and the register/unregister/claim functions. Checked with the PGlite harness (now part of the 261-check harness run). **Not applied to the live project yet.**
   - **Server:** the API sends a push for each new row in `notifications` (FCM HTTP v1), see `web/admin/src/lib/server/push.ts`. Unit tests cover message building, token clean-up and request signing. It stays off until `FIREBASE_SERVICE_ACCOUNT_FILE` is set; check `GET /api/push/status`.
   - **Not done:** web push (needs the Firebase web config and VAPID key) and iOS (needs `GoogleService-Info.plist` and an APNs key in Firebase).
   - **Limits:** a notification is marked sent before sending, so if FCM is down that push is skipped (the in-app notification still appears). Notifications older than 15 minutes are never pushed.
 - In-app notifications work through realtime with or without push.
-- The `profiles_select` policy still lets branch peers read each other's phone and identifier. Restricting it needs a column-level change that was not made in this update.
+- Phone number and identifier are now column-protected by migration 00019 (see below); email and class are not yet.
+
+## Additional changes round (December 2026)
+
+Verified with: `flutter analyze` (no issues), `flutter test` (130/130, including `test/integration/additional_changes_test.dart`), the PGlite RLS harness (`node rls_harness.mjs ../migrations full|live`: 261/261 each), and the API (`tsc` clean, 35/35 tests). Nothing below has been tested on a physical phone yet.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Logo position and size | [x] | `branches.logo_size` (24–96, migration 00019). Header measures the buttons first, so the logo never covers them; bar grows with the logo. Slider and preview in Branch customization. Size changes need 00019 on the live database. |
+| 2 | Notifications | [x] | Push (Android), in-app list, tap opens the page, collapse keys stop duplicates. New Settings → Notifications page (push on/off, per-type mutes; in-app list keeps everything). iOS: background mode added; still needs `GoogleService-Info.plist` and APNs. |
+| 3 | Dashboard box | [x] | "Active Branches" replaced by "Checked In Today" (real data, opens attendance overview). |
+| 4 | Operation boxes | [x] | Messages opens the same menu as the top icon; Corrections box removed. |
+| 5 | Verification sessions | [x] | Box under the operation boxes and a full management page (create, edit, cancel, choose members or all, participants and results, notifications). Database part in 00019. |
+| 6 | Roles | [x] | Role badges beside names (members list, directory, member page, branch chat). Permissions are checked by the database; changes reach every screen live. |
+| 7 | Real-time updates | [x] | `branch_change_feed` (00019) + `BranchLiveService`, with reload after a reconnect. |
+| 8, 18 | Settings | [x] | Dashboard Settings tab and Advanced Settings are one page called "Settings"; "Roles & permissions" is now "Permissions"; Roles & Access and the separate branch-settings page removed. Audit log unchanged. |
+| 9 | Verify Digital ID | [x] | QR scan, paste, or 6-digit member ID; one server call with clear invalid / removed / inactive results. |
+| 10, 11 | Help, Privacy, About | [x] | One shared Help & Support, Privacy Policy and About page (old admin copies redirect). Content written from what the app does; false claims (AES-256, 3-year retention, deletion on request) removed. |
+| 12 | Voice notes | [x] | Branch chat and personal messages: record, cancel, upload progress, playback with seeking, delete for me / for everyone, admins can delete. Files are uploaded to private storage. Personal-message voice notes and deletion need 00019; until then the mic is hidden there. |
+| 13 | Profile privacy | [~] | Phone, identifier and member ID enforced by the database (00019). The member directory no longer returns other members' email or class to regular members. **Gap:** `profiles.email` and `class_name` are still readable by branch peers through direct queries, because about 10 admin screens embed them; closing that needs those queries moved to an admin-only function. |
+| 14 | Invite sharing | [x] | Share button (admins only) with the native share sheet; link `kivora://app/join?code=…` (Android intent filter, iOS URL scheme). The link keeps the code through sign-up/sign-in and only fills in the join page; joining still needs the form and approval. A browser link needs `INVITE_BASE_URL` (no public domain yet). |
+| 15 | Reports | [x] | Every box opens the records behind its number for the same period. |
+| 16 | Home announcements box | [x] | Removed; announcements stay under Messages and the top icon. |
+| 17 | Theme | [x] | "System default" renamed "Default", which is the light theme (also the starting theme). |
+| 19 | Branch membership page | [x] | Only Join and Create remain. |
+| 20 | Branch creation | [x] | "Add Admin" step removed; the signed-in creator becomes the admin. |
+| 21 | Email from Android | [x] | Emails carry codes (no links needed). Phone build uses `KIVORA_API_URL=http://<PC LAN IP>:3001`; production needs the API on HTTPS. |
+| 22 | QR code | [x] | Digital ID QR scales with the screen and opens full size on tap. |
+
+Migrations 00018 and 00019 are **not applied to the live project**. Apply them in the Supabase SQL editor (00018 first). The app falls back to the old behaviour where a 00019 column or function is missing.
+
+## Membership, roles, settings, banner and notifications round (December 2026)
+
+Verified with: `flutter analyze` (no issues), `flutter test` (146/146, including `test/integration/membership_roles_notifications_test.dart`), the PGlite RLS harness (302/302 in both `full` and `live` modes, 41 new checks for 00020), and the API (`tsc` clean, 41/41 tests, production build, and the deactivate endpoint answers 401 without a valid session). Web and Android release builds succeed. Nothing below has been tested on a physical phone or on iOS.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Sign-in page | [x] | "Setup or Switch Branch" removed. |
+| 2 | Leave branch / removal | [x] | Settings → Membership & account → Leave branch (confirmation). `leave_branch()` (00020) ends the assignment and roles, notifies admins, writes an audit row. Admins cannot leave their own branch. Leaving or being removed shows "You are no longer a member of …" with an arrow to Join or create. Rejoining needs a new request and approval; one open request per branch (unique index). |
+| 2 | Deactivate account | [x] | Separate from leaving. Needs the password and a tick. `/api/account/deactivate` checks the password, calls `deactivate_my_account()` (ends memberships, roles, requests and push tokens; status `deactivated`; nothing deleted), bans sign-in and signs out every session. Only the signed-in user can deactivate themselves; the sole admin of a branch is refused. |
+| 3 | Request history | [x] | Pending, accepted, not accepted and cancelled, with sent and decided dates and status filters; a pending request can be cancelled. Reloads when the status changes or a notification arrives. Admins: History on the approvals page. |
+| 4 | Roles | [x] | Role pages appear on the member home ("Your role") and the router allows them as soon as a role is given; they close as soon as it is removed (live, also after resume or reconnect). The database refuses role self-assignment by non-managers and audits every assign/unassign. The role editor offers only permissions the app enforces; role delegates can give a role but not change it. |
+| 5 | Duplicate pages | [x] | Admin settings keep one "Account & app settings" entry; profile Settings appears once; one profile editor (`/manager/profile/edit` redirects). |
+| 6 | Home banner | [x] | Default "Every presence builds a better tomorrow"; admins set up to 120 characters in Branch customization; empty restores the default; wraps on small screens. Needs 00020 (`branches.banner_text`). |
+| 7 | Notifications | [x] | Bell with unread count on member home and the admin dashboard, live; Mark all as read; read state stored in the database; tapping opens the page, or says access was lost. |
+| 8 | Small screens | [x] | Home quick-action tiles and the permissions card fit at 320 px. |
+
+Migration **00020** (and 00018/00019 if still missing) must be applied in the Supabase SQL editor; the deactivate endpoint needs Render to redeploy from the pushed code.

@@ -8,6 +8,7 @@ import '../../../core/services/kivora_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/role_badges.dart';
 
 /// Admin view of one member: Activities, Attendance, Member ID and Documents.
 /// Admins can remove a member from the branch (their records are kept).
@@ -155,6 +156,8 @@ class _ManagerMemberDetailScreenState extends State<ManagerMemberDetailScreen> {
                       '${m.role == 'manager' ? 'Manager' : 'Member'} • ${KivoraService().currentBranch?.name ?? 'Branch'}'
                       '${(_directory?.className ?? '').isNotEmpty ? ' • ${_directory!.className}' : ''}',
                       style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                  const SizedBox(height: 4),
+                  RoleBadges(userId: m.person.id, max: 5),
                   const SizedBox(height: 4),
                   KivoraStatusPill(
                       status: m.isActive ? 'active' : 'inactive', label: m.isActive ? 'Active' : 'Removed'),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/branch_data_service.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/branch_header.dart';
 import '../../../core/widgets/kivora_states.dart';
 
 /// Dashboard sections: work waiting for the manager (live counts) and links
@@ -94,19 +95,51 @@ class _ManagerShortcutsState extends State<ManagerShortcuts> {
           _op(context, Icons.insights_outlined, 'Today', '/manager/attendance/overview'),
           _op(context, Icons.calendar_month_outlined, 'Schedules', '/manager/schedules'),
           _op(context, Icons.campaign_outlined, 'Announce', '/manager/announcements/new'),
-          _op(context, Icons.forum_outlined, 'Messages', '/manager/messages'),
+          // Same destinations as the message icon at the top of the dashboard.
+          _op(context, Icons.forum_outlined, 'Messages', null, onTap: () => showMessagesMenu(context, manager: true)),
           _op(context, Icons.bar_chart_outlined, 'Reports', '/manager/reports'),
           _op(context, Icons.verified_user_outlined, 'Verification', '/manager/logs/verification'),
           _op(context, Icons.history, 'Audit history', '/manager/logs/audit'),
-          _op(context, Icons.edit_calendar_outlined, 'Corrections', '/manager/requests/corrections'),
         ],
+      ),
+      const SizedBox(height: 12),
+      // Scheduled verification sessions (directly under the operation boxes).
+      Material(
+        color: KivoraColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          key: const Key('verification-sessions-box'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => context.push('/manager/verification-sessions'),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: KivoraColors.border),
+            ),
+            child: Row(children: [
+              Icon(Icons.event_available_outlined, color: KivoraColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('Verification sessions'),
+                      style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+                  const SizedBox(height: 2),
+                  Text(tr('Schedule verifications, choose members and see results'),
+                      style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+                ]),
+              ),
+              Icon(Icons.chevron_right, color: KivoraColors.textMuted),
+            ]),
+          ),
+        ),
       ),
     ]);
   }
 
-  Widget _op(BuildContext context, IconData icon, String label, String route) => InkWell(
+  Widget _op(BuildContext context, IconData icon, String label, String? route, {VoidCallback? onTap}) => InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => context.push(route),
+        onTap: onTap ?? () => context.push(route!),
         child: Container(
           decoration: BoxDecoration(
             color: KivoraColors.surface,
@@ -116,7 +149,8 @@ class _ManagerShortcutsState extends State<ManagerShortcuts> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, color: KivoraColors.primary),
             const SizedBox(height: 6),
-            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            Text(tr(label),
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           ]),
         ),
       );

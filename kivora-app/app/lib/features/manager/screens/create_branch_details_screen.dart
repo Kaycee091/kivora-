@@ -85,17 +85,23 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
     return isValid;
   }
 
-  void _handleNext() {
-    if (!_validate()) return;
+  bool _isCreating = false;
+
+  /// Creates the branch with the signed-in account as its admin. (The old
+  /// separate "Add Admin" step was removed: the creator is always the admin,
+  /// and more admins are given roles later in Settings → Permissions.)
+  Future<void> _handleCreate() async {
+    if (_isCreating || !_validate()) return;
 
     final branchName = _nameCtrl.text.trim();
     final description = _descCtrl.text.trim();
     final address = _locCtrl.text.trim();
     final contactPhone = _phoneCtrl.text.trim();
     final orgType = _orgType;
+    final service = KivoraService();
 
-    // Persist draft in service and storage so Next -> Back -> Next or refresh retains all values
-    KivoraService().updateBranchDraftDetails(
+    // Persist the draft so a failed attempt or a refresh keeps every value.
+    service.updateBranchDraftDetails(
       name: branchName,
       organizationType: orgType,
       address: address,
@@ -103,16 +109,49 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
       description: description,
     );
 
-    context.push(
-      '/manager/branch/new/admin',
-      extra: {
-        'branchName': branchName,
-        'description': description,
-        'address': address,
-        'contactPhone': contactPhone,
-        'orgType': orgType,
-      },
-    );
+    setState(() => _isCreating = true);
+    try {
+      final email = service.currentUserEmail;
+      final created = await service.createBranch(
+        name: branchName,
+        organizationType: orgType,
+        address: address,
+        contactPhone: contactPhone,
+        contactEmail: email,
+        description: description,
+      );
+      service.setCurrentUser(
+        email: email,
+        name: service.currentUserName,
+        role: 'manager',
+        branchId: created.id,
+      );
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      context.push(
+        '/manager/branch/new/success',
+        extra: {
+          'branchId': created.id,
+          'branchName': created.name,
+          'inviteCode': created.inviteCode,
+          'orgType': created.organizationType,
+          'address': created.address,
+          'contactPhone': created.contactPhone,
+          'contactEmail': created.contactEmail,
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCreating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save branch: $e'),
+          backgroundColor: KivoraColors.error,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(label: 'Retry', textColor: Colors.white, onPressed: _handleCreate),
+        ),
+      );
+    }
   }
 
   @override
@@ -310,14 +349,17 @@ class _CreateBranchDetailsScreenState extends State<CreateBranchDetailsScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: _handleNext,
+                  onPressed: _isCreating ? null : _handleCreate,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: KivoraColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 0,
                   ),
-                  child: Text(tr('Next'),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                  child: _isCreating
+                      ? const SizedBox(
+                          width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(tr('Create Branch'),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
               const SizedBox(height: 20),

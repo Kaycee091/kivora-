@@ -8,7 +8,7 @@ import '../../../core/services/profile_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
 
-/// Advanced Settings for branch admins: branch customization, attendance
+/// Settings for branch admins (also opened by the dashboard's Settings tab): branch customization, attendance
 /// verification, chat rules, people and records, and the admin's own account.
 /// Every switch here is saved to the branch in the database.
 class ManagerSettingsScreen extends StatefulWidget {
@@ -47,7 +47,7 @@ class _ManagerSettingsScreenState extends State<ManagerSettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: KivoraColors.background,
-      appBar: kivoraAppBar(context, 'Advanced Settings',
+      appBar: kivoraAppBar(context, tr('Settings'),
           onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard')),
       body: ListenableBuilder(
         listenable: Listenable.merge([_branch, ProfileService()]),
@@ -78,7 +78,7 @@ class _ManagerSettingsScreenState extends State<ManagerSettingsScreen> {
                 IconButton(
                   icon: Icon(Icons.edit_outlined, color: KivoraColors.primary),
                   tooltip: tr('Edit Profile'),
-                  onPressed: () => context.push('/manager/profile/edit'),
+                  onPressed: () => context.push('/member/profile/edit'),
                 ),
               ]),
             ),
@@ -121,7 +121,7 @@ class _ManagerSettingsScreenState extends State<ManagerSettingsScreen> {
             _card([
               _nav(Icons.people_outline, 'Members', 'Remove members, view activity, IDs and documents',
                   '/manager/members'),
-              _nav(Icons.admin_panel_settings_outlined, 'Roles & permissions', 'Who can do what in this branch',
+              _nav(Icons.admin_panel_settings_outlined, 'Permissions', 'Roles and who can do what in this branch',
                   '/manager/settings/roles'),
               _nav(Icons.qr_code_scanner, 'Verify a digital ID', 'Scan or paste a member\'s ID code',
                   '/manager/id-verify'),
@@ -130,17 +130,10 @@ class _ManagerSettingsScreenState extends State<ManagerSettingsScreen> {
             ]),
             _section('Your account'),
             _card([
-              _nav(Icons.tune, 'Appearance & language', 'Theme and app language', '/member/settings'),
-              _nav(Icons.lock_outline, tr('Security & App Lock'), 'PIN, fingerprint and password',
-                  '/member/settings/security'),
-              _nav(Icons.security_outlined, tr('Device Permissions'), null, '/manager/permissions'),
-              _nav(Icons.notifications_none, tr('Notifications'), null, '/member/notifications'),
-            ]),
-            _section('About'),
-            _card([
-              _nav(Icons.privacy_tip_outlined, 'Privacy Policy', null, '/manager/privacy'),
-              _nav(Icons.help_outline, 'Help & Support', null, '/manager/support'),
-              _nav(Icons.info_outline, 'About Kivora', null, '/manager/about'),
+              // The one page for personal settings (shared with members): security and app lock,
+              // notifications, membership & account, theme, language, help, privacy and about.
+              _nav(Icons.tune, 'Account & app settings',
+                  'Security, notifications, account, theme, language, help and privacy', '/member/settings'),
             ]),
             const SizedBox(height: 16),
             OutlinedButton.icon(

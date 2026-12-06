@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/widgets/kivora_states.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/services/invite_link.dart';
 
 class GenerateInviteCodeScreen extends StatefulWidget {
   final String? branchId;
@@ -618,6 +619,20 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
               ),
               const SizedBox(width: 10),
               if (!code.isRevoked)
+                Builder(
+                  builder: (btn) => SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      key: const Key('share-invite'),
+                      onPressed: () => InviteLink.share(btn, code.code,
+                          branchName: KivoraService().getBranchById(_effectiveBranchId)?.name),
+                      icon: Icon(Icons.share, size: 16, color: KivoraColors.primary),
+                      label: Text(tr('Share')),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 10),
+              if (!code.isRevoked)
                 SizedBox(
                   height: 46,
                   child: OutlinedButton.icon(
@@ -987,6 +1002,15 @@ class _GenerateInviteCodeScreenState extends State<GenerateInviteCodeScreen> {
             tooltip: 'Copy code',
             onPressed: () => _copyToClipboard(code.code),
           ),
+          if (!code.isRevoked)
+            Builder(
+              builder: (btn) => IconButton(
+                icon: Icon(Icons.share, size: 18, color: KivoraColors.primary),
+                tooltip: 'Share invite',
+                onPressed: () => InviteLink.share(btn, code.code,
+                    branchName: KivoraService().getBranchById(_effectiveBranchId)?.name),
+              ),
+            ),
           if (!code.isRevoked)
             IconButton(
               icon: Icon(Icons.block, size: 18, color: KivoraColors.error),

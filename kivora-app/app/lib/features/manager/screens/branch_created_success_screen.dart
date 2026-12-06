@@ -2,6 +2,7 @@ import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/services/invite_link.dart';
 
 class BranchCreatedSuccessScreen extends StatelessWidget {
   final Map<String, dynamic>? branchData;
@@ -97,10 +98,25 @@ class BranchCreatedSuccessScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           if ((branchData?['inviteCode'] as String?)?.isNotEmpty == true)
-                            Text(
-                              'Invite Code: ${branchData!['inviteCode']}',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: KivoraColors.primary),
-                            ),
+                            Row(children: [
+                              Flexible(
+                                child: Text(
+                                  'Invite Code: ${branchData!['inviteCode']}',
+                                  style:
+                                      TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: KivoraColors.primary),
+                                ),
+                              ),
+                              Builder(
+                                builder: (btn) => IconButton(
+                                  key: const Key('share-invite-created'),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Share invite',
+                                  icon: Icon(Icons.share, size: 18, color: KivoraColors.primary),
+                                  onPressed: () => InviteLink.share(btn, branchData!['inviteCode'] as String,
+                                      branchName: branchData!['branchName'] as String?),
+                                ),
+                              ),
+                            ]),
                         ],
                       ),
                     ),

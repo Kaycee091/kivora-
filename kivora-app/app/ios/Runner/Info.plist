@@ -53,6 +53,25 @@
 	<string>Kivora lets you choose a profile photo, branch logo or chat attachment from your photos.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Kivora uses Touch ID (fingerprint) for app lock and check-in. Face ID is not used to verify attendance.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kivora uses the microphone to record voice notes you send in chats.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.kivora.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kivora</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>

@@ -7,6 +7,7 @@ import '../../../core/services/direct_message_service.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/voice_note.dart';
 
 /// Personal messages: conversations with unread counts.
 class MessagesScreen extends StatefulWidget {
@@ -167,8 +168,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _dm = DirectMessageService();
   final _text = TextEditingController();
   final _scroll = ScrollController();
+  final _voice = VoiceRecorder();
   List<DirectMessage> _messages = [];
   StreamSubscription<DirectMessage>? _sub;
+  StreamSubscription<DirectMessage>? _changedSub;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -184,11 +187,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _dm.markRead(widget.otherUserId);
       _toEnd();
     });
+    // A message deleted for everyone (by the other person or an admin).
+    _changedSub = _dm.changed.listen((m) {
+      if (!mounted) return;
+      final i = _messages.indexWhere((x) => x.id == m.id);
+      if (i < 0) return;
+      setState(() => _messages = [..._messages]..[i] = m);
+    });
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _changedSub?.cancel();
+    _voice.dispose();
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -233,6 +245,86 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
+  Future<void> _startVoice() async {
+    try {
+      await _voice.start(onLimit: _sendVoice);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+  }
+
+  Future<void> _cancelVoice() async {
+    await _voice.cancel();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _sendVoice() async {
+    if (!_voice.isRecording || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final rec = await _voice.stop();
+      if (rec == null) return;
+      final m = await _dm.send(widget.otherUserId, '', voice: rec);
+      if (mounted) setState(() => _messages = [..._messages, m]);
+      _toEnd();
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _actions(DirectMessage m, bool mine) async {
+    if (!_dm.supportsExtras) {
+      showKivoraSnack(context, tr('Deleting personal messages needs the latest Kivora database update.'), error: true);
+      return;
+    }
+    // The sender, or a branch admin in this conversation, can delete for both.
+    final canAll = !m.deletedForEveryone && (mine || KivoraService().isManagerOrAdmin);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const Key('dm-delete-me'),
+            leading: const Icon(Icons.delete_outline),
+            title: Text(tr('Delete for me')),
+            onTap: () => Navigator.pop(ctx, 'me'),
+          ),
+          if (canAll)
+            ListTile(
+              key: const Key('dm-delete-all'),
+              leading: Icon(Icons.delete_forever_outlined, color: KivoraColors.error),
+              title: Text(tr('Delete for everyone'), style: TextStyle(color: KivoraColors.error)),
+              onTap: () => Navigator.pop(ctx, 'all'),
+            ),
+        ]),
+      ),
+    );
+    if (action == null || !mounted) return;
+    try {
+      if (action == 'all') {
+        final ok = await confirmKivora(context,
+            title: 'Delete for everyone?',
+            message: 'The message and any voice note will be removed for both of you.',
+            confirmLabel: 'Delete',
+            destructive: true);
+        if (!ok) return;
+        await _dm.delete(m, forEveryone: true);
+        if (mounted) {
+          setState(() => _messages = [for (final x in _messages) x.id == m.id ? x.copyWith(deleted: true) : x]);
+        }
+      } else {
+        await _dm.delete(m, forEveryone: false);
+        if (mounted) setState(() => _messages = _messages.where((x) => x.id != m.id).toList());
+      }
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = AuthService().currentUserId ?? 'me';
@@ -255,54 +347,91 @@ class _ConversationScreenState extends State<ConversationScreen> {
                           itemBuilder: (_, i) {
                             final m = _messages[i];
                             final mine = m.senderId == me;
+                            final fg = mine ? Colors.white : KivoraColors.textPrimary;
+                            final sub = mine ? Colors.white70 : KivoraColors.textMuted;
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                              child: Container(
-                                constraints: const BoxConstraints(maxWidth: 320),
-                                margin: const EdgeInsets.symmetric(vertical: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: mine ? KivoraColors.primary : KivoraColors.surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: mine ? null : Border.all(color: KivoraColors.border),
-                                ),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                                  Text(m.body, style: TextStyle(color: mine ? Colors.white : KivoraColors.textPrimary)),
-                                  Text(
-                                    '${kFormatTime(m.createdAt)}${mine && m.readAt != null ? ' · Read' : ''}',
-                                    style: TextStyle(
-                                        fontSize: 10.5, color: mine ? Colors.white70 : KivoraColors.textMuted),
+                              child: GestureDetector(
+                                key: Key('dm-message-${m.id}'),
+                                onLongPress: () => _actions(m, mine),
+                                onSecondaryTap: () => _actions(m, mine),
+                                child: Container(
+                                  constraints: const BoxConstraints(maxWidth: 320),
+                                  margin: const EdgeInsets.symmetric(vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: mine ? KivoraColors.primary : KivoraColors.surface,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: mine ? null : Border.all(color: KivoraColors.border),
                                   ),
-                                ]),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                    if (m.deletedForEveryone)
+                                      Text(tr('This message was deleted'),
+                                          style: TextStyle(fontStyle: FontStyle.italic, color: sub))
+                                    else ...[
+                                      if (m.isVoice)
+                                        VoiceNotePlayer(
+                                          id: m.id,
+                                          loadUrl: () => _dm.audioUrl(m),
+                                          durationMs: m.voiceDurationMs,
+                                          color: fg,
+                                        ),
+                                      if (m.body.isNotEmpty) Text(m.body, style: TextStyle(color: fg)),
+                                    ],
+                                    Text(
+                                      '${kFormatTime(m.createdAt)}${mine && m.readAt != null ? ' · Read' : ''}',
+                                      style: TextStyle(fontSize: 10.5, color: sub),
+                                    ),
+                                  ]),
+                                ),
                               ),
                             );
                           },
                         ),
+        ),
+        ListenableBuilder(
+          listenable: _dm,
+          builder: (context, _) => _dm.uploadProgress == null
+              ? const SizedBox.shrink()
+              : LinearProgressIndicator(value: _dm.uploadProgress, minHeight: 3),
         ),
         Container(
           color: KivoraColors.surface,
           padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
           child: SafeArea(
             top: false,
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('dm-input'),
-                  controller: _text,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: 4000,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(hintText: 'Message', counterText: '', isDense: true),
-                ),
-              ),
-              IconButton(
-                key: const Key('dm-send'),
-                tooltip: 'Send',
-                icon: Icon(Icons.send, color: KivoraColors.primary),
-                onPressed: _sending ? null : _send,
-              ),
-            ]),
+            child: _voice.isRecording
+                ? VoiceRecordingBar(recorder: _voice, onCancel: _cancelVoice, onSend: _sendVoice)
+                : Row(children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('dm-input'),
+                        controller: _text,
+                        minLines: 1,
+                        maxLines: 5,
+                        maxLength: 4000,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(hintText: 'Message', counterText: '', isDense: true),
+                      ),
+                    ),
+                    ListenableBuilder(
+                      listenable: _dm,
+                      builder: (context, _) => _dm.supportsExtras
+                          ? IconButton(
+                              key: const Key('dm-voice'),
+                              tooltip: 'Record a voice note',
+                              icon: Icon(Icons.mic_none, color: KivoraColors.textSecondary),
+                              onPressed: _sending ? null : _startVoice,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    IconButton(
+                      key: const Key('dm-send'),
+                      tooltip: 'Send',
+                      icon: Icon(Icons.send, color: KivoraColors.primary),
+                      onPressed: _sending ? null : _send,
+                    ),
+                  ]),
           ),
         ),
       ]),

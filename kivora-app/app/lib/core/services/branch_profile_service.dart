@@ -31,6 +31,8 @@ class WifiNetwork {
 class BranchProfile {
   static const maxRadiusMeters = 10000;
   static const logoPositions = ['left', 'center', 'right'];
+  static const minLogoSize = 24;
+  static const maxLogoSize = 96;
 
   final String id;
   final String name;
@@ -51,8 +53,22 @@ class BranchProfile {
   final bool chatAllowDeleteForEveryone;
   final String? logoUrl;
   final String logoPosition;
+
+  /// Logo height in the home header, in logical pixels (24–96).
+  final int logoSize;
   final Color? brandPrimary;
   final Color? brandSecondary;
+
+  /// Home banner text set by the branch admins (null = [defaultBanner]).
+  final String? bannerText;
+
+  /// Shown when the branch has not set its own banner text.
+  static const defaultBanner = 'Every presence builds a better tomorrow';
+  static const maxBannerLength = 120;
+
+  /// The banner text to show (the branch's own, else the default).
+  String get banner => (bannerText?.trim().isNotEmpty ?? false) ? bannerText!.trim() : defaultBanner;
+  bool get hasCustomBanner => bannerText?.trim().isNotEmpty ?? false;
 
   const BranchProfile({
     required this.id,
@@ -74,8 +90,10 @@ class BranchProfile {
     this.chatAllowDeleteForEveryone = true,
     this.logoUrl,
     this.logoPosition = 'left',
+    this.logoSize = 40,
     this.brandPrimary,
     this.brandSecondary,
+    this.bannerText,
   });
 
   /// Name shown in the app: the custom display name, else the branch name.
@@ -87,6 +105,12 @@ class BranchProfile {
   static const columns = 'id, name, display_name, description, address, contact_email, contact_phone, branch_code, '
       'latitude, longitude, geofence_radius_meters, verify_location, verify_fingerprint, verify_wifi, approved_wifi, '
       'chat_locked, chat_allow_delete_for_everyone, logo_url, logo_position, brand_primary, brand_secondary';
+
+  /// [columns] plus `logo_size` (migration 00019).
+  static const columnsWithSize = '$columns, logo_size';
+
+  /// [columnsWithSize] plus `banner_text` (migration 00020).
+  static const columnsFull = '$columnsWithSize, banner_text';
 
   static Color? parseHex(String? hex) {
     if (hex == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)) return null;
@@ -122,8 +146,10 @@ class BranchProfile {
         chatAllowDeleteForEveryone: r['chat_allow_delete_for_everyone'] as bool? ?? true,
         logoUrl: r['logo_url'] as String?,
         logoPosition: logoPositions.contains(r['logo_position']) ? r['logo_position'] as String : 'left',
+        logoSize: ((r['logo_size'] as num?)?.toInt() ?? 40).clamp(minLogoSize, maxLogoSize),
         brandPrimary: parseHex(r['brand_primary'] as String?),
         brandSecondary: parseHex(r['brand_secondary'] as String?),
+        bannerText: r['banner_text'] as String?,
       );
 
   Map<String, dynamic> toRow() => {
@@ -146,8 +172,10 @@ class BranchProfile {
         'chat_allow_delete_for_everyone': chatAllowDeleteForEveryone,
         'logo_url': logoUrl,
         'logo_position': logoPosition,
+        'logo_size': logoSize,
         'brand_primary': brandPrimary == null ? null : toHex(brandPrimary!),
         'brand_secondary': brandSecondary == null ? null : toHex(brandSecondary!),
+        'banner_text': bannerText,
       };
 
   /// Checks a set of column changes before they are saved. Returns a message or null.
@@ -165,6 +193,13 @@ class BranchProfile {
     }
     if (changes.containsKey('logo_position') && !logoPositions.contains(changes['logo_position'])) {
       return 'Choose left, centre or right for the logo.';
+    }
+    if (changes.containsKey('logo_size')) {
+      final v = changes['logo_size'];
+      if (v is! int || v < minLogoSize || v > maxLogoSize) return 'The logo size must be between 24 and 96.';
+    }
+    if (changes.containsKey('banner_text') && ((changes['banner_text'] as String?)?.trim().length ?? 0) > maxBannerLength) {
+      return 'The banner text can be at most $maxBannerLength characters.';
     }
     if (changes.containsKey('display_name') && ((changes['display_name'] as String?)?.length ?? 0) > 60) {
       return 'The display name can be at most 60 characters.';
@@ -246,12 +281,31 @@ class BranchProfileService extends ChangeNotifier {
 
   Future<void> refresh() => load(_loadedFor ?? KivoraService().currentBranchId);
 
+  /// Which optional columns the database has: 2 = logo size and banner text
+  /// (00020), 1 = logo size only (00019), 0 = neither. Lowered when a query
+  /// reports a missing column, so older databases keep working.
+  int _columnLevel = 2;
+  bool get _hasLogoSize => _columnLevel >= 1;
+  bool get _hasBanner => _columnLevel >= 2;
+  String get _columns => switch (_columnLevel) {
+        2 => BranchProfile.columnsFull,
+        1 => BranchProfile.columnsWithSize,
+        _ => BranchProfile.columns,
+      };
+
   Future<BranchProfile> fetch(String branchId) async {
     if (!_live) {
       return _memory[branchId] ?? _fromLocalBranch(branchId);
     }
-    final row = await _db.from('branches').select(BranchProfile.columns).eq('id', branchId).single();
-    return BranchProfile.fromRow(row);
+    while (true) {
+      try {
+        final row = await _db.from('branches').select(_columns).eq('id', branchId).single();
+        return BranchProfile.fromRow(row);
+      } on PostgrestException catch (e) {
+        if (e.code != '42703' || _columnLevel == 0) rethrow;
+        _columnLevel--; // older database: drop the newest optional column
+      }
+    }
   }
 
   BranchProfile _fromLocalBranch(String branchId) {
@@ -276,6 +330,12 @@ class BranchProfileService extends ChangeNotifier {
 
   /// Saves [changes] (database column names) for [branchId].
   Future<BranchProfile> update(String branchId, Map<String, dynamic> changes) async {
+    // A blank banner means "use the default".
+    if (changes['banner_text'] is String && (changes['banner_text'] as String).trim().isEmpty) {
+      changes = {...changes, 'banner_text': null};
+    } else if (changes['banner_text'] is String) {
+      changes = {...changes, 'banner_text': (changes['banner_text'] as String).trim()};
+    }
     final problem = BranchProfile.validateChanges(changes);
     if (problem != null) throw StateError(problem);
     BranchProfile updated;
@@ -285,11 +345,23 @@ class BranchProfileService extends ChangeNotifier {
       _memory[branchId] = updated;
     } else {
       try {
-        final row =
-            await _db.from('branches').update(changes).eq('id', branchId).select(BranchProfile.columns).single();
+        if (!_hasLogoSize && changes.containsKey('logo_size')) {
+          throw StateError('Changing the logo size needs the latest Kivora database update.');
+        }
+        if (!_hasBanner && changes.containsKey('banner_text')) {
+          throw StateError('Changing the banner text needs the latest Kivora database update.');
+        }
+        final row = await _db.from('branches').update(changes).eq('id', branchId).select(_columns).single();
         updated = BranchProfile.fromRow(row);
       } on PostgrestException catch (e) {
         debugPrint('[Kivora] branch update failed: ${e.code} ${e.message}');
+        if (e.code == '42703' || e.code == 'PGRST204') {
+          final banner = changes.containsKey('banner_text');
+          if (_columnLevel > 0) _columnLevel--;
+          throw StateError(banner
+              ? 'Changing the banner text needs the latest Kivora database update.'
+              : 'Changing the logo size needs the latest Kivora database update.');
+        }
         if (e.code == 'PGRST116') throw StateError('Only branch admins can change these settings.');
         if (e.code == '23514') throw StateError('One of the values is not allowed (for example a radius above 10 km).');
         if (e.code == '23505') throw StateError('That branch code is already in use.');

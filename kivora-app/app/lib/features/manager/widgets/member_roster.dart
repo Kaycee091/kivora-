@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/branch_data_service.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/widgets/role_badges.dart';
 import '../../../core/widgets/kivora_states.dart';
 
 /// A tappable row for one branch member; opens their profile.
@@ -21,7 +22,10 @@ class MemberRosterTile extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(m.person.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+              Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(m.person.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                RoleBadges(userId: m.person.id),
+              ]),
               Text(
                 [
                   m.role == 'manager' ? 'Manager' : 'Member',

@@ -113,118 +113,164 @@ class _DigitalIdScreenState extends State<DigitalIdScreen> {
           onBack: () => context.canPop() ? context.pop() : context.go('/member/profile')),
       body: _loading
           ? const KivoraLoadingView()
-          : ListView(padding: const EdgeInsets.all(24), children: [
-              RepaintBoundary(
-                key: _cardKey,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: KivoraColors.surface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: KivoraColors.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                      color: KivoraColors.primary,
-                      child: Row(children: [
-                        const Icon(Icons.hub, color: Colors.white, size: 20),
-                        const SizedBox(width: 8),
-                        Text(tr('Kivora'),
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                        const Spacer(),
-                        Text(isManager ? 'MANAGER PASS' : 'MEMBER PASS',
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
-                      ]),
+          : LayoutBuilder(builder: (context, box) {
+              // Narrow phones get smaller margins; wide screens a centred card.
+              final pad = box.maxWidth < 360 ? 12.0 : 24.0;
+              final side = box.maxWidth > 520 ? (box.maxWidth - 480) / 2 : pad;
+              final cardWidth = box.maxWidth - 2 * side;
+              final qrSize = (cardWidth - 68).clamp(120.0, 260.0) * (box.maxWidth > 520 ? 0.7 : 0.62);
+              return ListView(padding: EdgeInsets.symmetric(horizontal: side, vertical: pad), children: [
+                RepaintBoundary(
+                  key: _cardKey,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: KivoraColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: KivoraColors.border),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(children: [
-                        CircleAvatar(
-                          radius: 48,
-                          backgroundColor: KivoraColors.primarySubtle,
-                          backgroundImage: photo != null && photo.startsWith('http') ? NetworkImage(photo) : null,
-                          child: photo == null || !photo.startsWith('http')
-                              ? Text(
-                                  PersonRef(id: '', name: name).initials,
-                                  style:
-                                      TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: KivoraColors.primary),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-                        Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                        if (svc.currentUserEmail.isNotEmpty)
-                          Text(svc.currentUserEmail, style: TextStyle(color: KivoraColors.textSecondary)),
-                        const SizedBox(height: 10),
-                        KivoraStatusPill(status: active ? 'active' : 'inactive'),
-                        const SizedBox(height: 18),
-                        if (profile?.memberId != null)
-                          KivoraInfoRow(icon: Icons.tag, label: tr('Member ID'), value: profile!.memberId!),
-                        if (profile != null && profile.className.isNotEmpty)
-                          KivoraInfoRow(icon: Icons.class_outlined, label: tr('Class'), value: profile.className),
-                        if (_me?.identifierCode != null && _me!.identifierCode!.isNotEmpty)
-                          KivoraInfoRow(icon: Icons.badge_outlined, label: 'ID number', value: _me!.identifierCode!),
-                        KivoraInfoRow(icon: Icons.apartment_outlined, label: 'Branch', value: branchName),
-                        KivoraInfoRow(
-                            icon: Icons.person_outline, label: 'Role', value: isManager ? 'Manager' : 'Member'),
-                        if (_me != null)
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        color: KivoraColors.primary,
+                        child: Row(children: [
+                          const Icon(Icons.hub, color: Colors.white, size: 20),
+                          const SizedBox(width: 8),
+                          Text(tr('Kivora'),
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                          const Spacer(),
+                          Text(isManager ? 'MANAGER PASS' : 'MEMBER PASS',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(children: [
+                          CircleAvatar(
+                            radius: 48,
+                            backgroundColor: KivoraColors.primarySubtle,
+                            backgroundImage: photo != null && photo.startsWith('http') ? NetworkImage(photo) : null,
+                            child: photo == null || !photo.startsWith('http')
+                                ? Text(
+                                    PersonRef(id: '', name: name).initials,
+                                    style: TextStyle(
+                                        fontSize: 28, fontWeight: FontWeight.bold, color: KivoraColors.primary),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                          if (svc.currentUserEmail.isNotEmpty)
+                            Text(svc.currentUserEmail, style: TextStyle(color: KivoraColors.textSecondary)),
+                          const SizedBox(height: 10),
+                          KivoraStatusPill(status: active ? 'active' : 'inactive'),
+                          const SizedBox(height: 18),
+                          if (profile?.memberId != null)
+                            KivoraInfoRow(icon: Icons.tag, label: tr('Member ID'), value: profile!.memberId!),
+                          if (profile != null && profile.className.isNotEmpty)
+                            KivoraInfoRow(icon: Icons.class_outlined, label: tr('Class'), value: profile.className),
+                          if (_me?.identifierCode != null && _me!.identifierCode!.isNotEmpty)
+                            KivoraInfoRow(icon: Icons.badge_outlined, label: 'ID number', value: _me!.identifierCode!),
+                          KivoraInfoRow(icon: Icons.apartment_outlined, label: 'Branch', value: branchName),
                           KivoraInfoRow(
-                              icon: Icons.event_outlined, label: 'Member since', value: kFormatDate(_me!.joinedAt)),
-                        const SizedBox(height: 16),
-                        if (_qrToken != null)
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                            child: QrImageView(
-                              data: _qrToken!,
-                              size: 168,
-                              backgroundColor: Colors.white,
-                              semanticsLabel: 'Digital ID QR code',
+                              icon: Icons.person_outline, label: 'Role', value: isManager ? 'Manager' : 'Member'),
+                          if (_me != null)
+                            KivoraInfoRow(
+                                icon: Icons.event_outlined, label: 'Member since', value: kFormatDate(_me!.joinedAt)),
+                          const SizedBox(height: 16),
+                          if (_qrToken != null)
+                            Tooltip(
+                              message: tr('Tap to enlarge'),
+                              child: InkWell(
+                                key: const Key('digital-id-qr'),
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => _showQrLarge(context),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration:
+                                      BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                                  child: QrImageView(
+                                    data: _qrToken!,
+                                    size: qrSize,
+                                    backgroundColor: Colors.white,
+                                    semanticsLabel: 'Digital ID QR code',
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (_qrError != null)
+                            Column(children: [
+                              Text('QR code unavailable: $_qrError',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+                              TextButton(
+                                onPressed: () {
+                                  final b = svc.currentBranchId;
+                                  if (b != null) _loadQr(b);
+                                },
+                                child: Text(tr('Retry')),
+                              ),
+                            ])
+                          else if (svc.currentBranchId != null)
+                            const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                          )
-                        else if (_qrError != null)
-                          Column(children: [
-                            Text('QR code unavailable: $_qrError',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
-                            TextButton(
-                              onPressed: () {
-                                final b = svc.currentBranchId;
-                                if (b != null) _loadQr(b);
-                              },
-                              child: Text(tr('Retry')),
+                          if (_qrToken != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                  tr('Branch admins can scan this code to confirm your membership. It renews daily.'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
                             ),
-                          ])
-                        else if (svc.currentBranchId != null)
-                          const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        if (_qrToken != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                                tr('Branch admins can scan this code to confirm your membership. It renews daily.'),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
-                          ),
-                      ]),
-                    ),
-                  ]),
+                        ]),
+                      ),
+                    ]),
+                  ),
                 ),
+                const SizedBox(height: 28),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  onPressed: _saving ? null : _download,
+                  icon: const Icon(Icons.download),
+                  label: Text(_saving ? 'Saving…' : 'Download ID'),
+                ),
+              ]);
+            }),
+    );
+  }
+
+  /// The QR code as large as the screen allows, for scanning from a distance.
+  void _showQrLarge(BuildContext context) {
+    final token = _qrToken;
+    if (token == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(16),
+        child: LayoutBuilder(builder: (ctx, box) {
+          final size = (box.maxWidth < box.maxHeight ? box.maxWidth : box.maxHeight - 80).clamp(160.0, 520.0) - 32;
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              QrImageView(
+                key: const Key('digital-id-qr-large'),
+                data: token,
+                size: size,
+                backgroundColor: Colors.white,
+                semanticsLabel: 'Digital ID QR code',
               ),
-              const SizedBox(height: 28),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: _saving ? null : _download,
-                icon: const Icon(Icons.download),
-                label: Text(_saving ? 'Saving…' : 'Download ID'),
-              ),
+              const SizedBox(height: 8),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('Close'))),
             ]),
+          );
+        }),
+      ),
     );
   }
 }

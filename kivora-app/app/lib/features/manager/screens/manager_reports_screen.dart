@@ -6,6 +6,7 @@ import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import 'report_detail_screen.dart';
 
 /// Manager: branch attendance figures for a chosen period, links to the
 /// detailed reports, and a CSV export of the period's attendance records.
@@ -157,17 +158,21 @@ class _ManagerReportsScreenState extends State<ManagerReportsScreen> {
                     childAspectRatio: 1.7,
                     children: [
                       _tile('Attendance Rate', pct(s.participationRate), 'active members who attended',
-                          KivoraColors.primary),
-                      _tile('Total Members', '${s.activeMembers}', 'active in this branch', KivoraColors.textPrimary),
-                      _tile('Late Arrivals', '${s.late}', 'of ${s.records} check-ins', KivoraColors.warning),
+                          KivoraColors.primary, _detail(ReportMetric.attendanceRate)),
+                      _tile('Total Members', '${s.activeMembers}', 'active in this branch', KivoraColors.textPrimary,
+                          '/manager/members'),
+                      _tile('Late Arrivals', '${s.late}', 'of ${s.records} check-ins', KivoraColors.warning,
+                          _detail(ReportMetric.late)),
                       _tile('Total Records', '${s.records}', '${s.uniqueAttendees} different people',
-                          KivoraColors.textPrimary),
-                      _tile('On Time', pct(s.onTimeRate), 'of check-ins', KivoraColors.success),
+                          KivoraColors.textPrimary, _detail(ReportMetric.records)),
+                      _tile('On Time', pct(s.onTimeRate), 'of check-ins', KivoraColors.success,
+                          _detail(ReportMetric.onTime)),
                       _tile('Needs Review', '${s.needsReview}', '${s.failedVerifications} failed checks',
-                          KivoraColors.error),
-                      _tile('Sessions', '${s.sessions}', 'scheduled in period', KivoraColors.textPrimary),
+                          KivoraColors.error, _detail(ReportMetric.needsReview)),
+                      _tile('Sessions', '${s.sessions}', 'scheduled in period', KivoraColors.textPrimary,
+                          _detail(ReportMetric.sessions)),
                       _tile('Avg. Duration', avg == null || avg == 0 ? '—' : kFormatDuration(avg), 'per record',
-                          KivoraColors.textPrimary),
+                          KivoraColors.textPrimary, _detail(ReportMetric.duration)),
                     ],
                   );
                 },
@@ -194,20 +199,27 @@ class _ManagerReportsScreenState extends State<ManagerReportsScreen> {
     );
   }
 
-  Widget _tile(String label, String value, String hint, Color color) => KivoraCard(
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(label,
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
-              const SizedBox(height: 4),
-              Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-              Text(hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: KivoraColors.textMuted)),
-            ]),
+  String _detail(ReportMetric m) => ReportDetailScreen.route(m, _range);
+
+  Widget _tile(String label, String value, String hint, Color color, String route) => InkWell(
+        key: Key('report-tile-$label'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => context.push(route),
+        child: KivoraCard(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(label,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                const SizedBox(height: 4),
+                Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+                Text(hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: KivoraColors.textMuted)),
+              ]),
+        ),
       );
 
   Widget _link(IconData icon, String title, VoidCallback onTap) => ListTile(

@@ -44,7 +44,9 @@ void main() {
     expect(find.text('No branch assigned'), findsOneWidget);
     expect(find.text('Registered Members'), findsOneWidget);
     expect(find.text('Pending Approvals'), findsOneWidget);
-    expect(find.text('Active Branches'), findsOneWidget);
+    // "Active Branches" was replaced by a real-data box: members checked in today.
+    expect(find.text('Active Branches'), findsNothing);
+    expect(find.text('Checked In Today'), findsOneWidget);
 
     // 4. Test Quick Action: View Members
     await tester.tap(find.text('Members'));

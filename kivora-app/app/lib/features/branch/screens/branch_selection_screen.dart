@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/services/invite_link.dart';
 
 class BranchSelectionScreen extends StatefulWidget {
   const BranchSelectionScreen({super.key});
@@ -15,6 +16,22 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
   final TextEditingController _codeController = TextEditingController();
   String? _errorMessage;
   bool _isValidating = false;
+
+  bool _fromLink = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Arrived through an invite link: fill in its code and check it.
+    final code = InviteLink.take();
+    if (code != null) {
+      _codeController.text = code;
+      _fromLink = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleValidateAndContinue();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -126,6 +143,26 @@ class _BranchSelectionScreenState extends State<BranchSelectionScreen> {
               ),
               const SizedBox(height: 32),
 
+              if (_fromLink) ...[
+                Container(
+                  key: const Key('invite-link-notice'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: KivoraColors.primarySubtle,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.link, color: KivoraColors.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                          tr('The code from your invite link is filled in. Joining still needs the branch form and approval by an admin.'),
+                          style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary)),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 16),
+              ],
               // Invitation Code Input Field
               Text(
                 tr('Invitation Code *'),

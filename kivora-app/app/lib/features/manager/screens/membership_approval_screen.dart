@@ -1,6 +1,8 @@
 import '../../../core/l10n/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/membership_history.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 
@@ -42,6 +44,17 @@ class _MembershipApprovalScreenState extends State<MembershipApprovalScreen> {
 
   String? _loadError;
 
+  /// Decided requests for this branch (accepted, not accepted, cancelled),
+  /// newest first. Only this branch's admins can read them (database rules).
+  void _showHistory(String branchId) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _RequestHistorySheet(branchId: branchId),
+    );
+  }
+
   void _showError(Object e, String fallback) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -69,6 +82,14 @@ class _MembershipApprovalScreenState extends State<MembershipApprovalScreen> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            key: const Key('requests-history'),
+            tooltip: tr('History'),
+            icon: Icon(Icons.history, color: KivoraColors.textPrimary),
+            onPressed: () => _showHistory(activeBranchId),
+          ),
+        ],
       ),
       body: SafeArea(
         child: _isLoading
@@ -411,6 +432,85 @@ class _MembershipApprovalScreenState extends State<MembershipApprovalScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RequestHistorySheet extends StatefulWidget {
+  const _RequestHistorySheet({required this.branchId});
+  final String branchId;
+
+  @override
+  State<_RequestHistorySheet> createState() => _RequestHistorySheetState();
+}
+
+class _RequestHistorySheetState extends State<_RequestHistorySheet> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final decided = KivoraService()
+        .getApplicationsForBranch(widget.branchId)
+        .where((a) => a.status != 'pending' && a.status != 'needs_information')
+        .where((a) => _filter == 'all' || a.status == _filter)
+        .toList()
+      ..sort((a, b) => (b.reviewedAt ?? b.submittedAt).compareTo(a.reviewedAt ?? a.submittedAt));
+    String d(DateTime t) => '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(tr('Request history'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              for (final f in const ['all', 'approved', 'rejected', 'cancelled'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(f == 'all' ? tr('All') : membershipStatusStyle(f).$1),
+                    selected: _filter == f,
+                    onSelected: (_) => setState(() => _filter = f),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: decided.isEmpty
+                ? Center(child: Text(tr('No decided requests yet.'), style: TextStyle(color: KivoraColors.textMuted)))
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: decided.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) {
+                      final a = decided[i];
+                      final (label, color, icon) = membershipStatusStyle(a.status);
+                      return KivoraCard(
+                        child: Row(children: [
+                          Icon(icon, color: color),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(a.userName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600)),
+                              Text(
+                                '${tr('Sent')} ${d(a.submittedAt)}${a.reviewedAt != null ? ' · ${tr('Decided')} ${d(a.reviewedAt!)}' : ''}',
+                                style: TextStyle(fontSize: 12, color: KivoraColors.textMuted),
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      );
+                    },
+                  ),
+          ),
+        ]),
+      ),
     );
   }
 }

@@ -19,18 +19,23 @@ class PermissionsIntroCard extends StatelessWidget {
       listenable: prefs,
       builder: (context, _) {
         // Browsers manage permissions themselves.
-        if (kIsWeb || prefs.permissionsIntroDone) return const SizedBox.shrink();
+        if (kIsWeb || prefs.permissionsIntroDone) {
+          return const SizedBox.shrink();
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: KivoraCard(
             key: const Key('permissions-intro'),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Icon(Icons.security, color: KivoraColors.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('Set up device access',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: KivoraColors.textPrimary)),
                 ),
               ]),
               const SizedBox(height: 6),
@@ -38,20 +43,30 @@ class PermissionsIntroCard extends StatelessWidget {
                 'Kivora can use your location and Wi-Fi name to confirm check-ins, your fingerprint for app lock '
                 'and check-in, the camera for photos and ID scans, and notifications for branch news. '
                 'You choose what to allow.',
-                style: TextStyle(fontSize: 12.5, color: KivoraColors.textSecondary, height: 1.35),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: KivoraColors.textSecondary,
+                    height: 1.35),
               ),
               const SizedBox(height: 8),
-              Row(children: [
-                FilledButton(
-                  onPressed: () async {
-                    await prefs.markPermissionsIntroDone();
-                    if (context.mounted) context.push('/member/settings/permissions');
-                  },
-                  child: const Text('Review permissions'),
-                ),
-                const SizedBox(width: 8),
-                TextButton(onPressed: prefs.markPermissionsIntroDone, child: const Text('Not now')),
-              ]),
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton(
+                      onPressed: () async {
+                        await prefs.markPermissionsIntroDone();
+                        if (context.mounted) {
+                          context.push('/member/settings/permissions');
+                        }
+                      },
+                      child: const Text('Review permissions'),
+                    ),
+                    TextButton(
+                        onPressed: prefs.markPermissionsIntroDone,
+                        child: const Text('Not now')),
+                  ]),
             ]),
           ),
         );

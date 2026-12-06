@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/directory_service.dart';
+import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/permission_service.dart';
 import '../../../core/services/role_members_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
@@ -38,6 +40,10 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
   static const _colors = ['#0D9488', '#3B82F6', '#8B5CF6', '#F59E0B', '#EF4444', '#10B981', '#EC4899', '#64748B'];
 
   bool get _isEditing => _role != null && !widget.copy;
+
+  /// Only branch admins change a role's name and permissions; members with
+  /// the "manage roles" permission can give the role to people or take it away.
+  bool get _canEditRole => KivoraService().isManagerOrAdmin;
   String? get _branchId => KivoraService().currentBranchId;
 
   @override
@@ -65,7 +71,7 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _permissions = perms;
+        _permissions = perms.where((p) => Perm.supported.contains(p.id)).toList();
         _role = role;
         if (role != null) {
           _name.text = widget.copy ? '${role.name} (copy)' : role.name;
@@ -90,7 +96,11 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
         name: _name.text,
         description: _desc.text.trim().isEmpty ? null : _desc.text,
         color: _color,
-        permissionIds: _selected,
+        // Permissions the editor does not show are kept as they were.
+        permissionIds: {
+          ..._selected.where(Perm.supported.contains),
+          ...?_role?.permissionIds.where((p) => !Perm.supported.contains(p)),
+        },
       );
       if (!mounted) return;
       showKivoraSnack(context, _isEditing ? 'Role updated.' : 'Role "${_name.text.trim()}" created.');
@@ -138,8 +148,16 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
               : perms == null
                   ? const KivoraLoadingView()
                   : ListView(padding: const EdgeInsets.all(20), children: [
+                      if (!_canEditRole)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                              tr('Only branch admins can change this role\u2019s name and permissions. You can give it to members or take it away.'),
+                              style: TextStyle(color: KivoraColors.textSecondary)),
+                        ),
                       TextField(
                         controller: _name,
+                        enabled: _canEditRole,
                         maxLength: 60,
                         decoration: const InputDecoration(
                             labelText: 'Role name', hintText: 'e.g. Senior Supervisor', border: OutlineInputBorder()),
@@ -147,6 +165,7 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _desc,
+                        enabled: _canEditRole,
                         maxLines: 3,
                         decoration: const InputDecoration(
                             labelText: 'Description (optional)',
@@ -160,7 +179,7 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
                         for (final hex in _colors)
                           InkWell(
                             customBorder: const CircleBorder(),
-                            onTap: () => setState(() => _color = hex),
+                            onTap: _canEditRole ? () => setState(() => _color = hex) : null,
                             child: Container(
                               width: 34,
                               height: 34,
@@ -198,8 +217,9 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
                                 activeColor: KivoraColors.primary,
                                 title: Text(p.description),
                                 subtitle: Text(p.id, style: const TextStyle(fontSize: 11)),
-                                onChanged: (v) =>
-                                    setState(() => v == true ? _selected.add(p.id) : _selected.remove(p.id)),
+                                onChanged: _canEditRole
+                                    ? (v) => setState(() => v == true ? _selected.add(p.id) : _selected.remove(p.id))
+                                    : null,
                               ),
                           ]),
                         ),
@@ -209,6 +229,7 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
                         _RoleMembersSection(roleId: _role!.id, branchId: _branchId!),
                       ],
                       const SizedBox(height: 24),
+                      if (_canEditRole)
                       FilledButton(
                         style: FilledButton.styleFrom(
                             backgroundColor: KivoraColors.primary, padding: const EdgeInsets.symmetric(vertical: 14)),
@@ -220,7 +241,7 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : Text(_isEditing ? 'Update Role' : 'Create Role'),
                       ),
-                      if (_isEditing) ...[
+                      if (_isEditing && _canEditRole) ...[
                         const SizedBox(height: 10),
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
@@ -252,7 +273,10 @@ class _RoleMembersSectionState extends State<_RoleMembersSection> {
   void _reload() => setState(() => _future = _service.fetch(widget.roleId));
 
   Future<void> _add(List<RoleMember> current) async {
-    final have = {for (final m in current) m.userId};
+    final have = {
+      for (final m in current) m.userId,
+      if (!KivoraService().isManagerOrAdmin && AuthService().currentUserId != null) AuthService().currentUserId!,
+    };
     final picked = await showModalBottomSheet<List<DirectoryMember>>(
       context: context,
       isScrollControlled: true,

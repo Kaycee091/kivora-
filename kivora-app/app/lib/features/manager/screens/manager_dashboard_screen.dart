@@ -2,14 +2,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/services/branch_data_service.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/services/profile_service.dart';
 import '../../../core/utils/greeting.dart';
 import '../../../core/widgets/branch_header.dart';
+import '../../../core/widgets/notification_bell.dart';
 import '../../../core/widgets/kivora_states.dart';
 import '../../../core/widgets/permissions_intro_card.dart';
 import '../widgets/manager_shortcuts.dart';
 import '../../../core/theme/kivora_theme.dart';
+import '../../../core/services/invite_link.dart';
 
 class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
@@ -23,10 +26,25 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   bool _isLoadingBranch = false;
   DateTime _now = DateTime.now();
   Timer? _clock;
+  Future<BranchStats>? _today;
+
+  /// Today's check-ins: the same figures as the Today page it opens.
+  void _loadToday() {
+    final b = KivoraService().currentBranchId;
+    final day = DateUtils.dateOnly(DateTime.now());
+    _today =
+        b == null ? null : BranchDataService().fetchBranchStats(b, from: day, to: day.add(const Duration(days: 1)));
+  }
+
+  void _onBranchData() {
+    if (mounted) setState(_loadToday);
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadToday();
+    BranchDataService().addListener(_onBranchData);
     _loadCurrentBranch();
     ProfileService().load().then<void>((_) {}, onError: (Object e) => debugPrint('[Kivora] profile load failed: $e'));
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -37,6 +55,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   @override
   void dispose() {
     _clock?.cancel();
+    BranchDataService().removeListener(_onBranchData);
     super.dispose();
   }
 
@@ -58,7 +77,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       debugPrint('Dashboard branch fetch note: $e');
     }
     if (mounted) {
-      setState(() => _isLoadingBranch = false);
+      setState(() {
+        _isLoadingBranch = false;
+        _loadToday();
+      });
     }
   }
 
@@ -78,11 +100,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   tooltip: tr('Messages'),
                   onPressed: () => showMessagesMenu(context, manager: true),
                 ),
-                IconButton(
-                  icon: Icon(Icons.notifications_none, color: KivoraColors.textPrimary),
-                  tooltip: tr('Notifications'),
-                  onPressed: () => context.push('/member/notifications'),
-                ),
+                const NotificationBell(),
                 GestureDetector(
                   onTap: () => context.push('/member/profile'),
                   child: ListenableBuilder(
@@ -154,6 +172,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.bold,
                                   color: KivoraColors.primaryDark,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Builder(
+                                builder: (btn) => InkWell(
+                                  key: const Key('dashboard-share-invite'),
+                                  onTap: () => InviteLink.share(btn, inviteCode, branchName: branch.name),
+                                  child: Tooltip(
+                                    message: 'Share invite',
+                                    child: Icon(Icons.share, size: 15, color: KivoraColors.primary),
+                                  ),
                                 ),
                               ),
                             ],
@@ -281,13 +310,16 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _buildMetricCard(
-                      title: 'Active Branches',
-                      route: '/branch/gateway',
-                      count: KivoraService().branches.length.toString(),
-                      icon: Icons.apartment,
-                      color: KivoraColors.success,
-                      bg: KivoraColors.successSurface,
+                    child: FutureBuilder<BranchStats>(
+                      future: _today,
+                      builder: (context, snap) => _buildMetricCard(
+                        title: 'Checked In Today',
+                        route: '/manager/attendance/overview',
+                        count: snap.hasData ? '${snap.data!.uniqueAttendees} / ${snap.data!.activeMembers}' : '–',
+                        icon: Icons.how_to_reg_outlined,
+                        color: KivoraColors.success,
+                        bg: KivoraColors.successSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -374,7 +406,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
               _buildActionTile(
                 icon: Icons.tune,
-                title: 'Advanced Settings',
+                title: 'Settings',
                 subtitle: 'Branch customization, attendance verification, roles and more',
                 onTap: () => context.push('/manager/settings'),
               ),
@@ -393,7 +425,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           setState(() => _bottomNavIndex = index);
           if (index == 1) context.push('/manager/members');
           if (index == 2) context.push('/manager/attendance/logs');
-          if (index == 3) context.push('/manager/settings/branch');
+          if (index == 3) context.push('/manager/settings');
         },
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),

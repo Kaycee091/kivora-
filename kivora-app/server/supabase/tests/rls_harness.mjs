@@ -419,5 +419,201 @@ const noDev = (await asService(`SELECT * FROM public.claim_push_notifications(50
 ok(noDev.length === 1 && noDev[0].tokens.length === 0, 'people without devices are claimed with no tokens');
 }
 
+// ---------------- 00019 live updates, verification sessions, voice notes ----------------
+{
+const m19 = fs.readFileSync(path.join(MIG, '00019_realtime_verification_voice.sql'), 'utf8');
+await db.exec(m19); await db.exec(m19);
+console.log(`[${mode}] 00019 applied twice OK`);
+const ok = (c, name, extra) => c ? (pass++, console.log('  ok  ', name)) : (fail++, console.log('  FAIL', name, extra === undefined ? '' : JSON.stringify(extra)));
+async function asService(sql, params = []) {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', 'service_role', false); SET ROLE service_role;`);
+  try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
+}
+const N = ids.N;
+const b3id = one(await db.query(`SELECT id FROM public.branches WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1`, [N])).id;
+await db.query(`UPDATE public.notifications SET is_read = TRUE`); // start clean
+await db.query(`UPDATE public.profiles SET phone_number='0800-SECRET', identifier_code='STU-9' WHERE id=$1`, [ids.A]);
+
+// Profile privacy
+await expectErr('members cannot read another person\'s phone number', () => as('N', `SELECT phone_number FROM public.profiles WHERE id=$1`, [ids.A]), /permission denied/);
+ok((await as('A', `SELECT full_name, avatar_url FROM public.profiles WHERE id=$1`, [N])).rows.length === 1, 'names and photos stay visible');
+ok(one(await as('A', `SELECT * FROM public.my_private_profile()`)).phone_number === '0800-SECRET', 'people read their own phone number');
+ok((await as('Y', `SELECT * FROM public.branch_members_private($1)`, [b3id])).rows.length === 0, 'members get no private details of others');
+ok((await as('N', `SELECT * FROM public.branch_members_private($1)`, [b3id])).rows.some((r) => r.phone_number === '0800-SECRET'), 'branch admin gets members\' private details');
+await expectOk('people can still update their own profile', () => as('A', `UPDATE public.profiles SET phone_number='0800-NEW' WHERE id=$1`, [ids.A]));
+
+// Digital ID lookup
+const aMid = one(await db.query(`SELECT member_id FROM public.member_ids WHERE user_id=$1`, [ids.A])).member_id;
+const v1 = one(await as('N', `SELECT public.verify_branch_member($1, NULL, $2) AS r`, [b3id, aMid])).r;
+ok(v1.valid === true && v1.member.user_id === ids.A && v1.member.member_id === aMid, 'admin finds a member by member ID', v1);
+await expectErr('members cannot look people up by member ID', () => as('A', `SELECT public.verify_branch_member($1, NULL, $2)`, [b3id, aMid]), /not allowed/);
+const v2 = one(await as('A', `SELECT public.verify_branch_member($1, $2) AS r`, [b3id, N])).r;
+ok(v2.valid === true && v2.member.member_id === null, 'scanned ID of the branch owner verifies, member ID hidden from members', v2);
+ok(one(await as('N', `SELECT public.verify_branch_member($1, NULL, '123') AS r`, [b3id])).r.reason === 'invalid', 'malformed member ID rejected');
+const unknownId = '1' + String(Date.now()).slice(-5);
+const v3 = one(await as('N', `SELECT public.verify_branch_member($1, NULL, $2) AS r`, [b3id, unknownId])).r;
+ok(['unknown', 'not_member'].includes(v3.reason) && v3.valid === false, 'unknown member ID reported', v3);
+ok(one(await as('N', `SELECT public.verify_branch_member($1, $2) AS r`, [b3id, ids.Y])).r.reason === 'removed', 'removed member reported as removed');
+ok(one(await as('N', `SELECT public.verify_branch_member($1, $2) AS r`, [b3id, ids.X])).r.member === undefined, 'outsiders are not described');
+await expectErr('outsiders cannot check IDs', () => as('X', `SELECT public.verify_branch_member($1, $2)`, [b3id, ids.A]), /own branch/);
+
+// Verification sessions
+const start = new Date(Date.now() + 5 * 60000).toISOString(), end = new Date(Date.now() + 65 * 60000).toISOString();
+await expectErr('members cannot schedule verifications', () => as('A', `SELECT public.save_verification_session($1,'Sneaky',$2,$3)`, [b3id, start, end]), /permission/);
+await expectErr('end must follow start', () => as('N', `SELECT public.save_verification_session($1,'Bad',$2,$3)`, [b3id, end, start]), /after the start/);
+await expectErr('only branch members can be chosen', () => as('N', `SELECT public.save_verification_session($1,'X',$2,$3,$4)`, [b3id, start, end, [ids.X]]), /not members/);
+const vs = one(await expectOk('admin schedules a verification for chosen members', () => as('N', `SELECT public.save_verification_session($1,'ID check',$2,$3,$4,'Bring your card') AS id`, [b3id, start, end, [ids.A]]))).id;
+const nA = (await db.query(`SELECT title, data_payload FROM public.notifications WHERE user_id=$1 AND NOT is_read AND title='Verification scheduled'`, [ids.A])).rows;
+ok(nA.length === 1 && nA[0].data_payload.session_id === vs && nA[0].data_payload.route === '/member/verifications', 'chosen member is notified', nA);
+const mine = (await as('A', `SELECT * FROM public.my_verification_sessions()`)).rows;
+ok(mine.length === 1 && mine[0].session_id === vs && mine[0].status === 'open', 'member sees the scheduled verification', mine);
+const parts = (await as('N', `SELECT * FROM public.verification_session_participants($1)`, [vs])).rows;
+ok(parts.length === 1 && parts[0].member_id === aMid && parts[0].attendance_status === null, 'admin sees participants with member IDs', parts);
+await expectErr('members cannot list participants', () => as('A', `SELECT * FROM public.verification_session_participants($1)`, [vs]), /permission/);
+const ci = one(await as('A', `SELECT public.record_attendance('check_in', $1, 6.5245, 3.3793, 8, true) AS r`, [b3id])).r;
+ok(ci.success && ci.session_title === 'ID check' && !ci.already_recorded, 'check-in counts for the member verification session', ci);
+const ov = (await as('N', `SELECT * FROM public.verification_sessions_overview($1)`, [b3id])).rows.find((r) => r.session_id === vs);
+ok(ov && ov.participants === 1 && ov.status === 'open', 'overview counts participants', ov);
+await expectOk('admin edits the verification', () => as('N', `SELECT public.save_verification_session($1,'ID check (moved)',$2,$3,$4,NULL,$5)`, [b3id, start, new Date(Date.now() + 90 * 60000).toISOString(), [ids.A], vs]));
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='Verification changed'`, [ids.A])).rows.length === 1, 'participants told about changes');
+await expectErr('members cannot cancel', () => as('A', `SELECT public.cancel_verification_session($1)`, [vs]), /permission/);
+await expectOk('admin cancels the verification', () => as('N', `SELECT public.cancel_verification_session($1,'Rescheduling')`, [vs]));
+ok(one(await db.query(`SELECT status FROM public.schedule_sessions WHERE id=$1`, [vs])).status === 'cancelled', 'session marked cancelled, not deleted');
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='Verification cancelled' AND body LIKE '%Rescheduling%'`, [ids.A])).rows.length === 1, 'participants told about cancellation');
+await expectErr('cancelled verification cannot be edited', () => as('N', `SELECT public.save_verification_session($1,'Again',$2,$3,$4,NULL,$5)`, [b3id, start, end, [ids.A], vs]), /cancelled/);
+
+// Branch chat activity: one notification per person, kept up to date
+await db.query(`UPDATE public.notifications SET is_read = TRUE`);
+await as('N', `INSERT INTO public.chat_messages (branch_id, sender_id, body) VALUES ($1,$2,'first')`, [b3id, N]);
+await as('N', `INSERT INTO public.chat_messages (branch_id, sender_id, body) VALUES ($1,$2,'second')`, [b3id, N]);
+const chatN = (await db.query(`SELECT body, data_payload FROM public.notifications WHERE user_id=$1 AND category='chat' AND NOT is_read`, [ids.A])).rows;
+ok(chatN.length === 1 && chatN[0].body.endsWith('second') && chatN[0].data_payload.route === '/chat', 'chat messages collapse into one up-to-date notification', chatN);
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND category='chat' AND NOT is_read`, [N])).rows.length === 0, 'sender is not notified of own message');
+
+// Branch updates, routes and the change feed
+await as('N', `UPDATE public.branches SET display_name='Second Site Campus' WHERE id=$1`, [b3id]);
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='Branch information updated'`, [ids.A])).rows.length === 1, 'members told about branch changes');
+const feedA = (await as('A', `SELECT topic FROM public.branch_change_feed WHERE branch_id=$1`, [b3id])).rows.map((r) => r.topic);
+ok(feedA.includes('branch') && feedA.includes('schedule'), 'members receive their branch\'s change feed', feedA);
+ok((await as('X', `SELECT 1 FROM public.branch_change_feed WHERE branch_id=$1`, [b3id])).rows.length === 0, 'other branches do not see the feed');
+await expectErr('nobody writes the feed directly', () => as('A', `INSERT INTO public.branch_change_feed (branch_id, topic) VALUES ($1,'x')`, [b3id]), /permission denied/);
+
+// Member directory privacy (00019)
+const dirA19 = (await as('A', `SELECT * FROM public.branch_member_directory($1, NULL)`, [b3id])).rows;
+const yRowA = dirA19.find((r) => r.user_id === N); // another person in the branch (the admin)
+ok(yRowA && yRowA.email === null && yRowA.class_name === null && yRowA.full_name, 'members only see the names and photos of other members', yRowA);
+ok(dirA19.find((r) => r.user_id === ids.A)?.email != null, 'members still see their own email in the directory');
+ok((await as('N', `SELECT * FROM public.branch_member_directory($1, NULL)`, [b3id])).rows.find((r) => r.user_id === ids.A)?.email != null, 'branch admins see the email of members');
+const yEmail = one(await db.query(`SELECT email FROM public.profiles WHERE id=$1`, [N])).email;
+ok((await as('A', `SELECT * FROM public.branch_member_directory($1, $2)`, [b3id, yEmail])).rows.length === 0, 'members cannot find people by email');
+
+// Voice notes in personal messages
+const vpath = `${b3id}/${N}/${ids.A}/voice.m4a`;
+const dm = one(await expectOk('admin sends a voice note', () => as('N', `INSERT INTO public.direct_messages (branch_id, sender_id, recipient_id, body, attachment_path, attachment_name, attachment_mime, attachment_size, voice_duration_ms) VALUES ($1,$2,$3,'',$4,'voice.m4a','audio/mp4',2048,3000) RETURNING id`, [b3id, N, ids.A, vpath]))).id;
+const dmN = one(await db.query(`SELECT body, data_payload FROM public.notifications WHERE user_id=$1 AND category='message' ORDER BY created_at DESC LIMIT 1`, [ids.A]));
+ok(dmN.body === 'Voice note' && dmN.data_payload.route === `/messages/${N}`, 'voice note notification opens the conversation', dmN);
+await expectErr('cannot attach a file stored under someone else', () => as('A', `INSERT INTO public.direct_messages (branch_id, sender_id, recipient_id, body, attachment_path) VALUES ($1,$2,$3,'',$4)`, [b3id, ids.A, N, vpath]), /row-level security/);
+await expectErr('empty text-only message rejected', () => as('A', `INSERT INTO public.direct_messages (branch_id, sender_id, recipient_id, body) VALUES ($1,$2,$3,'  ')`, [b3id, ids.A, N]), /direct_messages_body/);
+await db.query(`INSERT INTO storage.objects (bucket_id, name) VALUES ('dm-attachments', $1)`, [vpath]);
+ok((await as('A', `SELECT 1 FROM storage.objects WHERE bucket_id='dm-attachments'`)).rows.length === 1, 'recipient can play the voice note');
+ok((await as('X', `SELECT 1 FROM storage.objects WHERE bucket_id='dm-attachments'`)).rows.length === 0, 'others cannot read personal voice notes');
+await expectErr('recipient cannot delete it for everyone', () => as('A', `SELECT public.delete_direct_message($1, true)`, [dm]), /cannot delete/);
+await expectOk('recipient deletes it for themself', () => as('A', `SELECT public.delete_direct_message($1, false)`, [dm]));
+ok((await as('A', `SELECT 1 FROM public.direct_message_hidden WHERE message_id=$1`, [dm])).rows.length === 1, 'hidden only for that person');
+const convA = (await as('A', `SELECT * FROM public.my_conversations($1)`, [b3id])).rows.find((r) => r.other_user_id === N);
+ok(!convA || convA.last_body !== 'Voice note', 'a message deleted for me leaves my conversation preview', convA);
+ok((await as('N', `SELECT * FROM public.my_conversations($1)`, [b3id])).rows.find((r) => r.other_user_id === ids.A)?.last_body === 'Voice note', 'the other person still sees "Voice note" in their list');
+ok(one(await db.query(`SELECT attachment_path FROM public.direct_messages WHERE id=$1`, [dm])).attachment_path === vpath, 'deleting for me keeps the recording for the other person');
+const removedPath = one(await as('N', `SELECT public.delete_direct_message($1, true) AS p`, [dm])).p;
+const gone = one(await db.query(`SELECT body, attachment_path, deleted_for_everyone FROM public.direct_messages WHERE id=$1`, [dm]));
+ok(removedPath === vpath && gone.deleted_for_everyone && gone.attachment_path === null, 'sender deletes the voice note for everyone', gone);
+ok((await as('N', `SELECT * FROM public.my_conversations($1)`, [b3id])).rows.find((r) => r.other_user_id === ids.A)?.last_body === 'Message deleted', 'conversation list shows the message was deleted');
+await expectErr('messages still cannot be edited', () => as('A', `UPDATE public.direct_messages SET body='changed' WHERE recipient_id=$1`, [ids.A]), /cannot be edited/);
+
+// Notification settings decide whether a push is sent
+await as('A', `INSERT INTO public.notification_settings (user_id, push_enabled) VALUES ($1, false)`, [ids.A]);
+await expectErr('cannot change someone else\'s settings', () => as('X', `INSERT INTO public.notification_settings (user_id) VALUES ($1)`, [ids.A]), /row-level security|duplicate/);
+await db.query(`UPDATE public.notifications SET push_sent_at = now() WHERE push_sent_at IS NULL`);
+await db.query(`SELECT public.notify_users(ARRAY[$1::uuid], 'system', 'Hi', 'there')`, [ids.A]);
+const cl = (await asService(`SELECT * FROM public.claim_push_notifications(50)`)).rows.filter((r) => r.recipient_id === ids.A);
+ok(cl.length === 1 && cl[0].tokens.length === 0, 'push turned off: kept in the app, not sent to the phone', cl.map((c) => c.tokens.length));
+await expectOk('admin removes a member', () => as('N', `SELECT public.remove_branch_member($1,$2,'Moved away')`, [b3id, ids.A]));
+ok((await as('A', `SELECT 1 FROM public.branch_change_feed WHERE branch_id=$1 AND user_id=$2 AND topic='members'`, [b3id, ids.A])).rows.length >= 1, 'removed member still receives their own removal');
+ok((await as('A', `SELECT 1 FROM public.branch_change_feed WHERE branch_id=$1 AND topic='branch'`, [b3id])).rows.length === 0, 'removed member no longer sees the branch feed');
+}
+
+// ---------------- 00020 leave branch, request history, roles, banner, deactivation ----------------
+{
+const m20 = fs.readFileSync(path.join(MIG, '00020_membership_roles_banner.sql'), 'utf8');
+await db.exec(m20); await db.exec(m20);
+console.log(`[${mode}] 00020 applied twice OK`);
+const ok = (c, name, extra) => c ? (pass++, console.log('  ok  ', name)) : (fail++, console.log('  FAIL', name, extra === undefined ? '' : JSON.stringify(extra)));
+const N = ids.N, A = ids.A;
+const bid = one(await db.query(`SELECT id FROM public.branches WHERE created_by=$1 ORDER BY created_at DESC LIMIT 1`, [N])).id;
+const code = one(await db.query(`SELECT code FROM public.branch_invite_codes WHERE branch_id=$1 LIMIT 1`, [bid])).code;
+const isMember = async () => one(await as('A', `SELECT public.is_branch_member($1) AS m`, [bid])).m;
+
+// Removed earlier in the 00019 block: rejoining needs a new request and approval.
+ok(!(await isMember()), 'removed member has no access');
+const r1 = one(await expectOk('removed member asks to rejoin', () => as('A', `SELECT public.submit_membership_request($1,'{"full_name":"Ada A"}'::jsonb,NULL) AS r`, [code]))).r;
+ok(r1.status === 'pending' && !(await isMember()), 'pending request does not restore access');
+const r1b = one(await as('A', `SELECT public.submit_membership_request($1,'{"full_name":"Ada A"}'::jsonb,NULL) AS r`, [code])).r;
+ok(r1b.id === r1.id, 'sending again keeps one pending request');
+await expectErr('nobody else can cancel the request', () => as('X', `SELECT public.cancel_membership_request($1)`, [r1.id]), /no longer be cancelled/);
+await expectOk('applicant cancels their request', () => as('A', `SELECT public.cancel_membership_request($1)`, [r1.id]));
+await expectErr('a cancelled request cannot be cancelled again', () => as('A', `SELECT public.cancel_membership_request($1)`, [r1.id]), /no longer be cancelled/);
+const r2 = one(await as('A', `SELECT public.submit_membership_request($1,'{"full_name":"Ada A"}'::jsonb,NULL) AS r`, [code])).r;
+ok(r2.id !== r1.id && r2.status === 'pending', 'after cancelling, a new request can be sent');
+await expectOk('admin approves the new request', () => as('N', `SELECT public.review_membership_request($1,'approved',NULL)`, [r2.id]));
+ok(await isMember(), 'approval restores membership');
+const hist = (await as('A', `SELECT * FROM public.my_membership_requests()`)).rows;
+const st = hist.filter((h) => h.branch_id === bid).map((h) => h.status);
+ok(st.includes('approved') && st.includes('cancelled') && hist.every((h) => h.branch_name), 'history keeps approved and cancelled requests with branch names', st);
+ok((await as('X', `SELECT * FROM public.my_membership_requests()`)).rows.every((h) => h.branch_id !== bid || false), 'history only shows your own requests');
+
+// Roles: assigned by an admin, never by yourself; audited.
+const rr = one(await as('N', `INSERT INTO public.role_definitions (branch_id, name) VALUES ($1,'Role manager') RETURNING id`, [bid])).id;
+await as('N', `INSERT INTO public.role_permissions (role_id, permission_id) VALUES ($1,'roles.manage_permissions')`, [rr]);
+const rr2 = one(await as('N', `INSERT INTO public.role_definitions (branch_id, name) VALUES ($1,'Announcer') RETURNING id`, [bid])).id;
+await as('N', `INSERT INTO public.role_permissions (role_id, permission_id) VALUES ($1,'announcements.create')`, [rr2]);
+await expectOk('admin gives the member a role', () => as('N', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr, A, bid]));
+ok(one(await as('A', `SELECT public.my_branch_permissions($1) AS p`, [bid])).p.includes('roles.manage_permissions'), 'the role gives exactly its permission');
+ok(!one(await as('A', `SELECT public.my_branch_permissions($1) AS p`, [bid])).p.includes('announcements.create'), 'and nothing extra');
+await expectErr('a role manager cannot give themself another role', () => as('A', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr2, A, bid]), /yourself/);
+await expectErr('a role manager cannot add permissions to a role', () => as('A', `INSERT INTO public.role_permissions (role_id, permission_id) VALUES ($1,'members.remove')`, [rr]), /row-level security/);
+await expectErr('an ordinary member cannot assign roles', () => as('X', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr2, ids.X, bid]), /row-level security|active branch members/);
+ok((await db.query(`SELECT 1 FROM public.audit_logs WHERE action='role.assigned' AND target_id=$1`, [A])).rows.length >= 1, 'role assignment is audited');
+await expectOk('admin removes the role', () => as('N', `DELETE FROM public.branch_role_members WHERE role_id=$1 AND user_id=$2`, [rr, A]));
+ok(one(await as('A', `SELECT public.my_branch_permissions($1) AS p`, [bid])).p.length === 0, 'removing the role removes its permissions');
+ok((await db.query(`SELECT 1 FROM public.audit_logs WHERE action='role.unassigned' AND target_id=$1`, [A])).rows.length >= 1, 'role removal is audited');
+
+// Banner: admins only, sane length, NULL = default.
+await expectOk('admin sets the banner', () => as('N', `UPDATE public.branches SET banner_text='Welcome back, team' WHERE id=$1`, [bid]));
+await as('A', `UPDATE public.branches SET banner_text='hacked' WHERE id=$1`, [bid]);
+ok(one(await db.query(`SELECT banner_text FROM public.branches WHERE id=$1`, [bid])).banner_text === 'Welcome back, team', 'members cannot change the banner');
+await expectErr('banner text is limited to 120 characters', () => as('N', `UPDATE public.branches SET banner_text=$2 WHERE id=$1`, [bid, 'x'.repeat(121)]), /banner_text_len|check constraint/);
+await expectOk('admin resets the banner', () => as('N', `UPDATE public.branches SET banner_text=NULL WHERE id=$1`, [bid]));
+
+// Leaving a branch.
+await as('N', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr2, A, bid]);
+await expectErr('an admin cannot leave their own branch', () => as('N', `SELECT public.leave_branch($1)`, [bid]), /cannot leave/);
+await expectOk('member leaves the branch', () => as('A', `SELECT public.leave_branch($1)`, [bid]));
+ok(!(await isMember()), 'leaving ends access immediately');
+ok((await db.query(`SELECT 1 FROM public.branch_role_members WHERE user_id=$1 AND branch_id=$2`, [A, bid])).rows.length === 0, 'leaving removes the member\'s roles');
+ok((await db.query(`SELECT 1 FROM public.user_branch_assignments WHERE user_id=$1 AND branch_id=$2`, [A, bid])).rows.length >= 1, 'the membership record is kept as history');
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='A member left'`, [N])).rows.length >= 1, 'the admin is told');
+await expectErr('cannot leave twice', () => as('A', `SELECT public.leave_branch($1)`, [bid]), /not an active member/);
+
+// Deactivation.
+await expectErr('the only admin cannot deactivate', () => as('N', `SELECT public.deactivate_my_account()`), /only admin/);
+await expectOk('a member deactivates their account', () => as('A', `SELECT public.deactivate_my_account()`));
+ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, [A])).account_status === 'deactivated', 'account marked deactivated');
+await expectErr('a deactivated person cannot undo it themself', () => as('A', `UPDATE public.profiles SET account_status='active', deactivated_at=NULL WHERE id=$1`, [A]), /administrator/);
+ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, [A])).account_status === 'deactivated', 'a deactivated person cannot reactivate themself');
+await expectErr('nobody can set account status directly', () => as('X', `UPDATE public.profiles SET account_status='deactivated' WHERE id=$1`, [ids.X]), /administrator/);
+await expectErr('nor fake a deactivation date', () => as('X', `UPDATE public.profiles SET deactivated_at=now() WHERE id=$1`, [ids.X]), /administrator/);
+ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, [ids.X])).account_status !== 'suspended', 'nobody can change account status directly');
+}
+
 console.log(`\n[${mode}] ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

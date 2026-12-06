@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTPS everywhere, except the Kivora API on the local development PC
-     (plain HTTP on the Wi-Fi network). Remove the domain entry once the API
-     is deployed behind HTTPS. -->
+<!-- HTTPS only. The Kivora API is served over HTTPS, so no plain-HTTP
+     exceptions are needed. For a local development build against an API on
+     the PC's Wi-Fi address, add a temporary domain-config entry for that IP. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">10.137.106.163</domain>
-    </domain-config>
 </network-security-config>

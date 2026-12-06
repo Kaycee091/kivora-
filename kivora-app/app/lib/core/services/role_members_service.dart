@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
+import 'branch_data_service.dart';
 import 'kivora_service.dart';
 
 class RoleMember {
@@ -24,7 +25,67 @@ class RoleMember {
 class RoleMembersService extends ChangeNotifier {
   static final RoleMembersService _instance = RoleMembersService._();
   factory RoleMembersService() => _instance;
-  RoleMembersService._();
+  RoleMembersService._() {
+    // Role changes made anywhere in the branch reach every open screen.
+    BranchDataService().addListener(() {
+      final t = BranchDataService().lastChangedTopics;
+      if (t.contains('roles') || t.contains('members')) _reloadBranchRoles();
+    });
+  }
+
+  // ── Role names per member, for the badges beside people's names ──
+  String? _rolesBranch;
+  Map<String, List<String>> _rolesByUser = const {};
+  Future<void>? _rolesLoading;
+
+  /// The custom roles [userId] holds in the current branch (empty until loaded).
+  List<String> rolesOf(String userId) => _rolesByUser[userId] ?? const [];
+
+  /// Loads who holds which role in [branchId] once; later calls reuse it until
+  /// a role change arrives.
+  Future<void> ensureBranchRoles(String branchId) {
+    if (_rolesBranch == branchId) return _rolesLoading ?? Future.value();
+    _rolesBranch = branchId;
+    _rolesByUser = const {};
+    return _rolesLoading = _loadBranchRoles(branchId);
+  }
+
+  void _reloadBranchRoles() {
+    final b = _rolesBranch;
+    if (b != null) _rolesLoading = _loadBranchRoles(b);
+  }
+
+  Future<void> _loadBranchRoles(String branchId) async {
+    final map = <String, List<String>>{};
+    try {
+      if (!_live) {
+        final roles = await BranchDataService().fetchRoles(branchId);
+        for (final r in roles) {
+          for (final m in _memory[r.id] ?? const <RoleMember>[]) {
+            (map[m.userId] ??= []).add(r.name);
+          }
+        }
+      } else {
+        final rows = await _db
+            .from('branch_role_members')
+            .select('user_id, role:role_definitions!inner(name)')
+            .eq('branch_id', branchId);
+        for (final r in rows) {
+          final name = ((r['role'] as Map?)?['name'] as String?)?.trim() ?? '';
+          if (name.isNotEmpty) (map[r['user_id'] as String] ??= []).add(name);
+        }
+      }
+    } catch (e) {
+      debugPrint('[Kivora] role badges unavailable: $e');
+      return;
+    }
+    if (_rolesBranch != branchId) return; // switched branch meanwhile
+    for (final l in map.values) {
+      l.sort();
+    }
+    _rolesByUser = map;
+    notifyListeners();
+  }
 
   bool get _live => AuthService().isLiveMode && AuthService().checkSupabaseReady();
   SupabaseClient get _db => Supabase.instance.client;
@@ -64,11 +125,13 @@ class RoleMembersService extends ChangeNotifier {
       final m = KivoraService().members.where((m) => m.memberId == userId).firstOrNull;
       list.add(RoleMember(
           userId: userId, name: name ?? m?.name ?? 'Member', email: m?.email ?? '', assignedAt: DateTime.now()));
+      _reloadBranchRoles();
       notifyListeners();
       return;
     }
     try {
       await _db.from('branch_role_members').insert({'role_id': roleId, 'user_id': userId, 'branch_id': branchId});
+      _reloadBranchRoles();
       notifyListeners();
     } on PostgrestException catch (e) {
       debugPrint('[Kivora] assign role failed: ${e.code} ${e.message}');
@@ -82,11 +145,13 @@ class RoleMembersService extends ChangeNotifier {
   Future<void> unassign({required String roleId, required String userId}) async {
     if (!_live) {
       _memory[roleId]?.removeWhere((m) => m.userId == userId);
+      _reloadBranchRoles();
       notifyListeners();
       return;
     }
     try {
       await _db.from('branch_role_members').delete().eq('role_id', roleId).eq('user_id', userId);
+      _reloadBranchRoles();
       notifyListeners();
     } on PostgrestException catch (e) {
       debugPrint('[Kivora] unassign role failed: ${e.code} ${e.message}');
@@ -95,5 +160,10 @@ class RoleMembersService extends ChangeNotifier {
   }
 
   @visibleForTesting
-  void resetForTests() => _memory.clear();
+  void resetForTests() {
+    _memory.clear();
+    _rolesBranch = null;
+    _rolesByUser = const {};
+    _rolesLoading = null;
+  }
 }

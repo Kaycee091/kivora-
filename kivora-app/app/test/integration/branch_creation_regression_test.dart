@@ -59,20 +59,8 @@ void main() {
       await tester.enterText(fields.at(2), phone);
       await tester.pumpAndSettle();
 
-      // Press Next
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-
-      // Step 2: Admin Details
-      expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-      const adminName = 'Chidi Okonkwo';
-      const adminEmail = 'chidi@lekkitech.edu';
-
-      final adminFields = find.byType(TextField);
-      await tester.enterText(adminFields.at(0), adminName);
-      await tester.enterText(adminFields.at(1), adminEmail);
-      await tester.pumpAndSettle();
+      // The details step creates the branch directly (no separate admin step).
+      expect(find.text('Create Branch - Add Admin'), findsNothing);
 
       // Create Branch
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
@@ -110,8 +98,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Create Branch - Details'), findsOneWidget);
 
-      // Tap Next without filling anything
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+      // Tap Create Branch without filling anything
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
       await tester.pumpAndSettle();
 
       // Validation errors shown, still on step 1
@@ -151,31 +139,14 @@ void main() {
       await tester.enterText(fields.at(1), address);
       await tester.pumpAndSettle();
 
-      // Proceed to step 2
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+      // Leave the form and come back: the draft keeps what was typed.
+      await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
-      expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-      // Go back to step 1 using the admin screen back button
-      await tester.tap(find.byKey(const Key('create_branch_admin_back_btn')));
+      await tester.tap(find.text('Create a New Branch'));
       await tester.pumpAndSettle();
       expect(find.text('Create Branch - Details'), findsOneWidget);
-
-      // Note: GoRouter pushes create a new screen instance on re-entry.
-      // The test verifies that a second Next submission still creates the
-      // branch using the re-entered values, not a dummy.
-      final fieldsAgain = find.byType(TextField);
-      await tester.enterText(fieldsAgain.at(0), branchName);
-      await tester.enterText(fieldsAgain.at(1), address);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-      expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField).at(0), 'Amaka Eze');
-      await tester.enterText(find.byType(TextField).at(1), 'amaka@ibadanhub.edu');
-      await tester.pumpAndSettle();
+      expect(find.text(branchName), findsOneWidget);
+      expect(find.text(address), findsOneWidget);
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
       await tester.pump(const Duration(milliseconds: 900));
@@ -231,10 +202,10 @@ void main() {
   );
 
   // ─────────────────────────────────────────────────────────────────
-  // 5. Failed admin validation does not create a branch record
+  // 5. There is no separate admin step: the creator becomes the admin
   // ─────────────────────────────────────────────────────────────────
   testWidgets(
-    'Branch creation: empty admin form is rejected without creating a branch',
+    'Branch creation: no Add Admin step, and the signed-in creator becomes the admin',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
@@ -245,30 +216,28 @@ void main() {
 
       await navigateToBranchGateway(tester);
 
-      await tester.tap(find.text('Create a New Branch'));
+      // An old link to the removed step opens the details step instead.
+      appRouter.go('/manager/branch/new/admin');
       await tester.pumpAndSettle();
+      expect(find.text('Create Branch - Details'), findsOneWidget);
+      expect(find.text('Create Branch - Add Admin'), findsNothing);
 
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'Kano Regional Center');
       await tester.enterText(fields.at(1), '33 Airport Road, Kano');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-      expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-      // Tap Create without filling admin details
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
+      await tester.pump(const Duration(milliseconds: 900));
       await tester.pumpAndSettle();
 
-      // Still on admin screen, errors visible
-      expect(find.text('Administrator name is required.'), findsOneWidget);
-      expect(find.text('Administrator email is required.'), findsOneWidget);
-      expect(find.text('Create Branch - Add Admin'), findsOneWidget);
-
-      // No new branch should have been created
-      final kanoMatches = KivoraService().branches.where((b) => b.name == 'Kano Regional Center').toList();
-      expect(kanoMatches, isEmpty);
+      expect(find.text('Branch Created\nSuccessfully!'), findsOneWidget);
+      final kano = KivoraService().branches.where((b) => b.name == 'Kano Regional Center').toList();
+      expect(kano, hasLength(1));
+      expect(kano.single.contactEmail, 'creator@testorg.com');
+      expect(KivoraService().currentBranchId, kano.single.id);
+      expect(KivoraService().isManagerOrAdmin, isTrue);
+      expect(KivoraService().currentUserName, 'Branch Creator');
     },
   );
 
@@ -294,14 +263,6 @@ void main() {
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), branchName);
       await tester.enterText(fields.at(1), '8 Trans-Amadi, Port Harcourt');
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-
-      final adminFields = find.byType(TextField);
-      await tester.enterText(adminFields.at(0), 'Manager PH');
-      await tester.enterText(adminFields.at(1), 'manager@pheast.edu');
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));
@@ -343,20 +304,13 @@ void main() {
       const branchName = 'Horizon Polytechnic';
       const address = '99 Innovation Boulevard, Abuja';
       const phone = '+234 809 999 8888';
-      const email = 'admin@horizonpoly.edu.ng';
+      // The branch contact email is the creator's own account email.
+      const email = 'creator@testorg.com';
 
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), branchName);
       await tester.enterText(fields.at(1), address);
       await tester.enterText(fields.at(2), phone);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-
-      final adminFields = find.byType(TextField);
-      await tester.enterText(adminFields.at(0), 'Rector Horizon');
-      await tester.enterText(adminFields.at(1), email);
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create Branch'));

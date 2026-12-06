@@ -24,10 +24,10 @@ class AppSettingsScreen extends StatelessWidget {
         _header('Account'),
         KivoraCard(
           child: Column(children: [
-            _tile(context, Icons.person_outline, tr('Edit Profile'),
-                manager ? '/manager/profile/edit' : '/member/profile/edit'),
+            _tile(context, Icons.person_outline, tr('Edit Profile'), '/member/profile/edit'),
             _tile(context, Icons.lock_outline, tr('Security & App Lock'), '/member/settings/security'),
-            _tile(context, Icons.notifications_none, tr('Notifications'), '/member/notifications'),
+            _tile(context, Icons.notifications_none, tr('Notifications'), '/member/settings/notifications'),
+            _tile(context, Icons.manage_accounts_outlined, tr('Membership & account'), '/member/settings/account'),
           ]),
         ),
         const SizedBox(height: 20),
@@ -41,11 +41,10 @@ class AppSettingsScreen extends StatelessWidget {
               child: SegmentedButton<ThemeMode>(
                 segments: [
                   ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text(tr('System default')),
-                      icon: const Icon(Icons.brightness_auto)),
-                  ButtonSegment(
-                      value: ThemeMode.light, label: Text(tr('Light')), icon: const Icon(Icons.light_mode_outlined)),
+                      value: ThemeMode.light,
+                      label: Text(tr('Default')),
+                      tooltip: tr('Light'),
+                      icon: const Icon(Icons.light_mode_outlined)),
                   ButtonSegment(
                       value: ThemeMode.dark, label: Text(tr('Dark')), icon: const Icon(Icons.dark_mode_outlined)),
                 ],
@@ -80,7 +79,9 @@ class AppSettingsScreen extends StatelessWidget {
         KivoraCard(
           child: Column(children: [
             _tile(context, Icons.security, tr('Device Permissions'), '/member/settings/permissions'),
-            _tile(context, Icons.help_outline, tr('Help & Privacy'), '/member/settings/help'),
+            _tile(context, Icons.help_outline, tr('Help & Support'), '/member/settings/help'),
+            _tile(context, Icons.privacy_tip_outlined, tr('Privacy Policy'), '/member/settings/privacy'),
+            _tile(context, Icons.info_outline, tr('About Kivora'), '/member/settings/about'),
           ]),
         ),
         const SizedBox(height: 28),

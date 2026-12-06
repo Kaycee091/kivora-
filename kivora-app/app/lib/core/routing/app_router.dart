@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/services/kivora_service.dart';
+import '../../core/services/invite_link.dart';
 import '../../core/services/permission_service.dart';
 
 // Authentication
@@ -12,6 +15,8 @@ import '../../features/authentication/screens/email_verification_screen.dart';
 // Member: Home, Notifications & Quick Actions
 import '../../features/home/screens/member_home_screen.dart';
 import '../../features/home/screens/notifications_screen.dart';
+import '../../features/verification/screens/my_verifications_screen.dart';
+import '../../features/verification/screens/verification_sessions_screen.dart';
 import '../../features/home/screens/announcements_screen.dart';
 import '../../features/home/screens/quick_actions_screen.dart';
 
@@ -52,14 +57,15 @@ import '../../features/requests/screens/requests_history_screen.dart';
 import '../../features/settings/screens/app_settings_screen.dart';
 import '../../features/settings/screens/security_settings_screen.dart';
 import '../../features/settings/screens/device_permissions_screen.dart';
-import '../../features/settings/screens/help_and_privacy_screen.dart';
+import '../../features/settings/screens/help_support_screen.dart';
+import '../../features/settings/screens/privacy_policy_screen.dart';
+import '../../features/settings/screens/notification_settings_screen.dart';
 
 // Manager: Auth & Onboarding
 import '../../features/manager/screens/manager_sign_in_screen.dart';
 import '../../features/manager/screens/manager_verify_email_screen.dart';
 import '../../features/manager/screens/manager_branch_gateway_screen.dart';
 import '../../features/manager/screens/create_branch_details_screen.dart';
-import '../../features/manager/screens/create_branch_admin_screen.dart';
 import '../../features/manager/screens/branch_created_success_screen.dart';
 
 // Manager: Main Screens
@@ -73,13 +79,11 @@ import '../../features/manager/screens/manager_attendance_logs_screen.dart';
 import '../../features/manager/screens/send_announcement_screen.dart';
 import '../../features/manager/screens/manager_schedule_management_screen.dart';
 import '../../features/manager/screens/manager_reports_screen.dart';
-import '../../features/manager/screens/manager_branch_settings_screen.dart';
 import '../../features/manager/screens/branch_location_screen.dart';
 import '../../features/manager/screens/identification_form_settings_screen.dart';
 import '../../features/manager/screens/role_permissions_screen.dart';
 import '../../features/manager/screens/verification_logs_screen.dart';
 import '../../features/manager/screens/manager_audit_history_screen.dart';
-import '../../features/manager/screens/branch_messages_screen.dart';
 import '../../features/manager/screens/members_overview_screen.dart';
 import '../../features/manager/screens/attendance_overview_screen.dart';
 
@@ -89,7 +93,10 @@ import '../../features/manager/screens/create_edit_role_screen.dart';
 
 // Manager: Extra
 import '../../features/manager/screens/manager_settings_screen.dart';
-import '../../features/manager/screens/manager_extra_screens.dart';
+import '../../features/manager/screens/report_detail_screen.dart';
+import '../../features/settings/screens/about_screen.dart';
+import '../../features/settings/screens/membership_account_screen.dart';
+import '../../features/branch/screens/membership_ended_screen.dart';
 
 // Chat, personal messages and the member directory
 import '../../features/chat/screens/branch_chat_screen.dart';
@@ -101,12 +108,36 @@ import '../../features/manager/screens/id_verify_screen.dart';
 import '../../features/schedule/screens/timetable_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────
+/// Management pages a member may open because of a role permission.
+bool delegatedManagerPath(String path, bool Function(String) has) {
+  final ids = has(Perm.viewMemberIds), remove = has(Perm.removeMembers);
+  if (RegExp(r'^/manager/members/[^/]+$').hasMatch(path) && path != '/manager/members/overview') return ids || remove;
+  if (path == '/manager/members') return ids || remove;
+  if (path == '/manager/id-verify') return ids;
+  if (path == '/manager/verification-sessions' || path == '/manager/schedules') return has(Perm.createSession);
+  if (path == '/manager/announcements/new') return has(Perm.createAnnouncement);
+  if (path == '/manager/settings/roles' || path == '/manager/roles/edit') return has(Perm.manageRoles);
+  return false;
+}
+
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
-  refreshListenable: KivoraService(),
+  // Permissions too: a removed role closes its pages straight away.
+  refreshListenable: Listenable.merge([KivoraService(), PermissionService()]),
   redirect: (BuildContext context, GoRouterState state) {
     final path = state.uri.path;
     final kivoraService = KivoraService();
+
+    // Invite link (kivora://app/join?code=… or #/join?code=…): keep the code
+    // through sign-up / sign-in, then open the join page with it. The link
+    // never grants membership by itself.
+    if (path == '/join') {
+      final code = InviteLink.clean(state.uri.queryParameters['code']);
+      if (code != null) unawaited(InviteLink.remember(code));
+      if (kivoraService.isAuthLoading) return null;
+      if (!kivoraService.isAuthenticated) return '/welcome';
+      return '/branch/discover';
+    }
 
     // 0. Handle authentication loading before making routing decisions.
     // Prevents race conditions during startup or page refresh from triggering premature redirects.
@@ -153,6 +184,7 @@ final GoRouter appRouter = GoRouter(
       if (kivoraService.isManagerOrAdmin) {
         return '/manager/dashboard';
       }
+      if (kivoraService.membershipStatus == 'removed') return '/branch/removed';
       if (kivoraService.membershipStatus == 'pending' || kivoraService.membershipStatus == 'rejected') {
         return '/branch/status';
       }
@@ -161,17 +193,22 @@ final GoRouter appRouter = GoRouter(
           kivoraService.currentBranchId != null) {
         return '/member/home';
       }
+      if (InviteLink.pendingCode != null) return '/branch/discover';
       return '/branch/gateway';
+    }
+
+    // Signed in with an invite code still waiting: use it.
+    if (path == '/branch/gateway' && InviteLink.pendingCode != null && !kivoraService.isManagerOrAdmin) {
+      return '/branch/discover';
     }
 
     // 5. Manager routes authorization:
     final isBranchCreation = path.startsWith('/manager/branch/new') || path == '/manager/branch-gateway';
-    // Members given a role that may view IDs or remove members can open a
-    // member's record (the server still checks each action).
-    final delegatedMemberRecord = RegExp(r'^/manager/members/[^/]+$').hasMatch(path) &&
-        path != '/manager/members/overview' &&
-        kivoraService.membershipStatus == 'approved' &&
-        (PermissionService().has(Perm.removeMembers) || PermissionService().has(Perm.viewMemberIds));
+    // Members given a role reach the management pages that role covers. The
+    // permissions reload live when the role changes, and the server checks
+    // every action again.
+    final delegatedMemberRecord =
+        kivoraService.membershipStatus == 'approved' && delegatedManagerPath(path, PermissionService().has);
     if (path.startsWith('/manager') && !isVerify && !isBranchCreation && !delegatedMemberRecord) {
       if (!kivoraService.isManagerOrAdmin) {
         return (kivoraService.membershipStatus == 'approved' && kivoraService.currentBranchId != null)
@@ -180,8 +217,24 @@ final GoRouter appRouter = GoRouter(
       }
     }
 
+    // Settings, help, the notification list and request history work without
+    // a branch (pending, removed or not yet a member).
+    final worksWithoutBranch = path.startsWith('/member/settings') || path == '/member/notifications';
+
+    // No longer a member (left or removed): branch pages show that message.
+    if (kivoraService.membershipStatus == 'removed' &&
+        !kivoraService.isManagerOrAdmin &&
+        !worksWithoutBranch &&
+        (path.startsWith('/member') ||
+            path == '/chat' ||
+            path == '/messages' ||
+            path.startsWith('/messages/') ||
+            path == '/announcements/new')) {
+      return '/branch/removed';
+    }
+
     // 6. Member routes authorization:
-    if (path.startsWith('/member')) {
+    if (path.startsWith('/member') && !worksWithoutBranch) {
       if (kivoraService.membershipStatus == 'pending' || kivoraService.membershipStatus == 'rejected') {
         return '/branch/status';
       }
@@ -205,6 +258,8 @@ final GoRouter appRouter = GoRouter(
   routes: [
     // ── Root / Welcome / Onboarding ─────────────────────────────
     GoRoute(path: '/', builder: (_, __) => const WelcomeScreen()),
+    GoRoute(path: '/branch/removed', builder: (_, __) => const MembershipEndedScreen()),
+    GoRoute(path: '/member/settings/account', builder: (_, __) => const MembershipAccountScreen()),
     GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
 
     // ── Member Auth ──────────────────────────────────────────────
@@ -225,6 +280,8 @@ final GoRouter appRouter = GoRouter(
     // ── Branch Selection / Join / Onboarding (BO07–BO10, M05–M08) ──
     GoRoute(path: '/branch/gateway', builder: (_, __) => const ManagerBranchGatewayScreen()),
     GoRoute(path: '/branch/discover', builder: (_, __) => const BranchSelectionScreen()),
+    // Only shown for a moment while sign-in state loads; the redirect moves on.
+    GoRoute(path: '/join', builder: (_, __) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
     GoRoute(
       path: '/branch/preview',
       builder: (_, state) {
@@ -329,13 +386,16 @@ final GoRouter appRouter = GoRouter(
     // ── Member Profile (M29–M30) ─────────────────────────────────
     GoRoute(path: '/member/profile', builder: (_, __) => const MemberProfileScreen()),
     GoRoute(path: '/member/profile/edit', builder: (_, __) => const EditProfileScreen()),
-    GoRoute(path: '/manager/profile/edit', builder: (_, __) => const EditProfileScreen()),
+    GoRoute(path: '/manager/profile/edit', redirect: (_, __) => '/member/profile/edit'),
 
     // ── Member Settings (M33–M36) ────────────────────────────────
     GoRoute(path: '/member/settings', builder: (_, __) => const AppSettingsScreen()),
     GoRoute(path: '/member/settings/security', builder: (_, __) => const SecuritySettingsScreen()),
     GoRoute(path: '/member/settings/permissions', builder: (_, __) => const DevicePermissionsScreen()),
-    GoRoute(path: '/member/settings/help', builder: (_, __) => const HelpAndPrivacyScreen()),
+    GoRoute(path: '/member/settings/help', builder: (_, __) => const HelpSupportScreen()),
+    GoRoute(path: '/member/settings/privacy', builder: (_, __) => const PrivacyPolicyScreen()),
+    GoRoute(path: '/member/settings/about', builder: (_, __) => const AboutKivoraScreen()),
+    GoRoute(path: '/member/settings/notifications', builder: (_, __) => const NotificationSettingsScreen()),
 
     // ── Quick Actions & Notifications (M10–M11) ──────────────────
     GoRoute(path: '/member/notifications', builder: (_, __) => const NotificationsScreen()),
@@ -375,10 +435,8 @@ final GoRouter appRouter = GoRouter(
       path: '/manager/branch/new',
       builder: (_, state) => CreateBranchDetailsScreen(initialData: state.extra as Map<String, dynamic>?),
     ),
-    GoRoute(
-      path: '/manager/branch/new/admin',
-      builder: (_, state) => CreateBranchAdminScreen(branchData: state.extra as Map<String, dynamic>?),
-    ),
+    // The "Add Admin" step was removed; old links go back to the details step.
+    GoRoute(path: '/manager/branch/new/admin', redirect: (_, __) => '/manager/branch/new'),
     GoRoute(
       path: '/manager/branch/new/success',
       builder: (_, state) => BranchCreatedSuccessScreen(branchData: state.extra as Map<String, dynamic>?),
@@ -416,16 +474,20 @@ final GoRouter appRouter = GoRouter(
       path: '/manager/announcements/new',
       builder: (_, state) => SendAnnouncementScreen(audience: state.uri.queryParameters['audience']),
     ),
-    GoRoute(path: '/manager/messages', builder: (_, __) => const BranchMessagesScreen()),
 
     // ── Manager Schedules (BM16) ─────────────────────────────────
     GoRoute(path: '/manager/schedules', builder: (_, __) => const ManagerScheduleManagementScreen()),
 
     // ── Manager Reports (BM17) ───────────────────────────────────
     GoRoute(path: '/manager/reports', builder: (_, __) => const ManagerReportsScreen()),
+    GoRoute(
+      path: '/manager/reports/detail',
+      builder: (_, state) => ReportDetailScreen.fromQuery(state.uri.queryParameters),
+    ),
 
     // ── Manager Settings & Roles (BM18–BM19) ─────────────────────
-    GoRoute(path: '/manager/settings/branch', builder: (_, __) => const ManagerBranchSettingsScreen()),
+    // The dashboard's Settings tab and Advanced Settings are the same page.
+    GoRoute(path: '/manager/settings/branch', redirect: (_, __) => '/manager/settings'),
     GoRoute(path: '/manager/settings/location', builder: (_, __) => const BranchLocationScreen()),
     GoRoute(
       path: '/manager/settings/id-form',
@@ -461,10 +523,13 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/manager/settings/attendance', builder: (_, __) => const AttendanceVerificationSettingsScreen()),
     GoRoute(path: '/manager/timetable', builder: (_, __) => const TimetableScreen()),
     GoRoute(path: '/manager/id-verify', builder: (_, __) => const IdVerifyScreen()),
+    GoRoute(path: '/manager/verification-sessions', builder: (_, __) => const VerificationSessionsScreen()),
+    GoRoute(path: '/member/verifications', builder: (_, __) => const MyVerificationsScreen()),
     GoRoute(path: '/member/timetable', builder: (_, __) => const TimetableScreen()),
-    GoRoute(path: '/manager/support', builder: (_, __) => const ManagerSupportScreen()),
-    GoRoute(path: '/manager/privacy', builder: (_, __) => const ManagerPrivacyScreen()),
-    GoRoute(path: '/manager/about', builder: (_, __) => const ManagerAboutScreen()),
-    GoRoute(path: '/manager/permissions', builder: (_, __) => const ManagerPermissionsScreen()),
+    // Old links to the admin copies of these pages open the shared ones.
+    GoRoute(path: '/manager/support', redirect: (_, __) => '/member/settings/help'),
+    GoRoute(path: '/manager/privacy', redirect: (_, __) => '/member/settings/privacy'),
+    GoRoute(path: '/manager/about', redirect: (_, __) => '/member/settings/about'),
+    GoRoute(path: '/manager/permissions', redirect: (_, __) => '/member/settings/permissions'),
   ],
 );

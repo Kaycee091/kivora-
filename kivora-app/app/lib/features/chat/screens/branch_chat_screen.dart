@@ -11,6 +11,8 @@ import '../../../core/services/kivora_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../../../core/widgets/role_badges.dart';
+import '../../../core/widgets/voice_note.dart';
 
 /// Branch chat: everyone in the branch, realtime. Admins can lock the chat,
 /// pin messages, tag everyone or one member, and delete any message.
@@ -30,6 +32,7 @@ class _BranchChatScreenState extends State<BranchChatScreen> {
   bool _mentionAll = false;
   DirectoryMember? _mention;
   bool _sending = false;
+  final _voice = VoiceRecorder();
 
   String? get _branchId => KivoraService().currentBranchId;
   String? get _me => AuthService().currentUserId;
@@ -48,6 +51,7 @@ class _BranchChatScreenState extends State<BranchChatScreen> {
   @override
   void dispose() {
     _chat.removeListener(_scrollToEnd);
+    _voice.dispose();
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -130,6 +134,36 @@ class _BranchChatScreenState extends State<BranchChatScreen> {
         showKivoraSnack(context, '${kErrorText(e)} ${tr('Your message was kept; tap send to try again.')}',
             error: true);
       }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _startVoice() async {
+    try {
+      await _voice.start(onLimit: _sendVoice);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+  }
+
+  Future<void> _cancelVoice() async {
+    await _voice.cancel();
+    if (mounted) setState(() {});
+  }
+
+  /// Stops the recording and sends it as a voice note (uploaded to the branch
+  /// chat storage with the same progress bar as other files).
+  Future<void> _sendVoice() async {
+    if (!_voice.isRecording || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final rec = await _voice.stop();
+      if (rec == null) return;
+      await _chat.send(attachment: ChatAttachment(rec.fileName, rec.bytes), voiceDurationMs: rec.durationMs);
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -328,39 +362,48 @@ class _BranchChatScreenState extends State<BranchChatScreen> {
                   onDeleted: () => setState(() => _mention = null),
                 ),
             ]),
-          Row(children: [
-            IconButton(
-              tooltip: 'Attach a file',
-              icon: Icon(Icons.attach_file, color: KivoraColors.textSecondary),
-              onPressed: _sending ? null : _pickFile,
-            ),
-            if (_canModerate)
+          if (_voice.isRecording)
+            VoiceRecordingBar(recorder: _voice, onCancel: _cancelVoice, onSend: _sendVoice)
+          else
+            Row(children: [
               IconButton(
-                key: const Key('chat-mention'),
-                tooltip: 'Tag everyone or a member',
-                icon: Icon(Icons.alternate_email, color: KivoraColors.textSecondary),
-                onPressed: _sending ? null : _pickMention,
+                tooltip: 'Attach a file',
+                icon: Icon(Icons.attach_file, color: KivoraColors.textSecondary),
+                onPressed: _sending ? null : _pickFile,
               ),
-            Expanded(
-              child: TextField(
-                key: const Key('chat-input'),
-                controller: _text,
-                minLines: 1,
-                maxLines: 5,
-                maxLength: 4000,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'Message', counterText: '', isDense: true),
+              if (_canModerate)
+                IconButton(
+                  key: const Key('chat-mention'),
+                  tooltip: 'Tag everyone or a member',
+                  icon: Icon(Icons.alternate_email, color: KivoraColors.textSecondary),
+                  onPressed: _sending ? null : _pickMention,
+                ),
+              Expanded(
+                child: TextField(
+                  key: const Key('chat-input'),
+                  controller: _text,
+                  minLines: 1,
+                  maxLines: 5,
+                  maxLength: 4000,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(hintText: 'Message', counterText: '', isDense: true),
+                ),
               ),
-            ),
-            IconButton(
-              key: const Key('chat-send'),
-              tooltip: 'Send',
-              icon: _sending
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(Icons.send, color: KivoraColors.primary),
-              onPressed: _sending ? null : _send,
-            ),
-          ]),
+              IconButton(
+                key: const Key('chat-voice'),
+                tooltip: 'Record a voice note',
+                icon: Icon(Icons.mic_none, color: KivoraColors.textSecondary),
+                onPressed: _sending ? null : _startVoice,
+              ),
+              IconButton(
+                key: const Key('chat-send'),
+                tooltip: 'Send',
+                icon: _sending
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(Icons.send, color: KivoraColors.primary),
+                onPressed: _sending ? null : _send,
+              ),
+            ]),
         ]),
       ),
     );
@@ -437,7 +480,10 @@ class _Bubble extends StatelessWidget {
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (!mine)
-                    Text(m.senderName, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: sub)),
+                    Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text(m.senderName, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: sub)),
+                      RoleBadges(userId: m.senderId, max: 1),
+                    ]),
                   if (m.deletedForEveryone)
                     Text(tr('This message was deleted'), style: TextStyle(fontStyle: FontStyle.italic, color: sub))
                   else ...[
@@ -447,7 +493,15 @@ class _Bubble extends StatelessWidget {
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: mine ? Colors.white : KivoraColors.primary)),
-                    if (m.hasAttachment) _AttachmentTile(message: m, fg: fg, onOpen: onOpen),
+                    if (m.isVoice)
+                      VoiceNotePlayer(
+                        id: m.id,
+                        loadUrl: () => ChatService().previewUrl(m),
+                        durationMs: m.voiceDurationMs,
+                        color: fg,
+                      )
+                    else if (m.hasAttachment)
+                      _AttachmentTile(message: m, fg: fg, onOpen: onOpen),
                     if (m.body.isNotEmpty) Text(m.body, style: TextStyle(color: fg, height: 1.35)),
                   ],
                   const SizedBox(height: 2),

@@ -299,6 +299,9 @@ class AuthService extends ChangeNotifier {
           _rememberPendingCredentials(cleanEmail, password);
           return AuthResult.emailNotVerified(cleanEmail);
         }
+        if (e.code == 'user_banned' || e.message.toLowerCase().contains('banned')) {
+          return AuthResult.failure(deactivatedMessage);
+        }
         return AuthResult.failure(e.message);
       } catch (e) {
         return AuthResult.failure('Authentication network failure: $e');
@@ -383,6 +386,28 @@ class AuthService extends ChangeNotifier {
   }
 
   /// Sign out
+  static const deactivatedMessage =
+      'This account has been deactivated, so it cannot sign in. If this is a mistake, contact your branch admin.';
+
+  /// Deactivates my own account. The Kivora server checks [password], ends my
+  /// memberships and roles (history is kept), blocks sign-in and ends every
+  /// session on every device; then this device signs out. Nothing is deleted.
+  Future<void> deactivateAccount(String password) async {
+    if (password.isEmpty) throw StateError('Enter your password to confirm.');
+    if (!isLiveMode) {
+      await signOut();
+      return;
+    }
+    final ApiResponse res;
+    try {
+      res = await postJson('/api/account/deactivate', {'password': password}, authenticated: true);
+    } on ApiUnreachableException catch (e) {
+      throw StateError(e.message);
+    }
+    if (!res.isSuccess) throw StateError(res.error ?? 'Could not deactivate the account. Please try again.');
+    await signOut();
+  }
+
   Future<void> signOut() async {
     if (checkSupabaseReady()) {
       // Stop pushes to this phone while the session is still valid.

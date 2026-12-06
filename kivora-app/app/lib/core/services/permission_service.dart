@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
 import 'kivora_service.dart';
@@ -14,22 +15,44 @@ class Perm {
   static const removeMembers = 'members.remove';
   static const manageRoles = 'roles.manage_permissions';
   static const createSession = 'schedules.create_session';
+
+  /// The permissions Kivora actually enforces (database checks plus the
+  /// pages and buttons they open). Only these are offered in the role editor,
+  /// so a role never shows a permission that would do nothing.
+  static const supported = {
+    createAnnouncement,
+    chatSendWhenLocked,
+    chatModerate,
+    viewMemberIds,
+    removeMembers,
+    manageRoles,
+    createSession,
+  };
 }
 
 /// What the signed-in user may do in the current branch. Branch managers can
 /// do everything; other members get the permissions of the roles they hold
 /// (`my_branch_permissions`). This only shapes the UI: the database enforces
 /// every permission again with RLS and checked functions.
-class PermissionService extends ChangeNotifier {
+class PermissionService extends ChangeNotifier with WidgetsBindingObserver {
   static final PermissionService _instance = PermissionService._();
   factory PermissionService() => _instance;
   PermissionService._() {
     KivoraService().addListener(_follow);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Back in the app (for example after being offline): read the permissions
+  /// again, since a role may have changed meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _branchId != null) unawaited(refresh());
   }
 
   Set<String> _granted = const {};
   String? _branchId;
   RealtimeChannel? _channel;
+  bool _subscribedOnce = false;
 
   /// Test hook: permissions to use when there is no database.
   @visibleForTesting
@@ -86,12 +109,19 @@ class PermissionService extends ChangeNotifier {
             if (payload.newRecord['category'] == 'role') unawaited(refresh());
           },
         )
-        .subscribe();
+        .subscribe((status, [_]) {
+      // Reconnected after a drop: a role may have changed while we were away.
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        if (_subscribedOnce) unawaited(refresh());
+        _subscribedOnce = true;
+      }
+    });
   }
 
   Future<void> _unsubscribe() async {
     final ch = _channel;
     _channel = null;
+    _subscribedOnce = false;
     if (ch != null) {
       try {
         await Supabase.instance.client.removeChannel(ch);
@@ -100,6 +130,7 @@ class PermissionService extends ChangeNotifier {
   }
 
   void _set(Set<String> p) {
+    if (setEquals(p, _granted)) return;
     _granted = p;
     notifyListeners();
   }

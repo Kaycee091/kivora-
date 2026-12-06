@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'private_details.dart';
 import 'auth_service.dart';
 import 'kivora_service.dart';
 
@@ -98,7 +99,7 @@ class ProfileService extends ChangeNotifier {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) throw StateError('Please sign in again.');
     try {
-      const base = 'id, full_name, email, phone_number, identifier_code, avatar_url';
+      const base = 'id, full_name, email, avatar_url';
       Map<String, dynamic> row;
       try {
         row = await _db.from('profiles').select('$base, class_name').eq('id', uid).single();
@@ -107,6 +108,7 @@ class ProfileService extends ChangeNotifier {
         if (e.code != '42703') rethrow;
         row = await _db.from('profiles').select(base).eq('id', uid).single();
       }
+      final private = await PrivateDetails.mine(_db, uid);
       Map<String, dynamic>? mid;
       try {
         mid = await _db.from('member_ids').select('member_id').eq('user_id', uid).maybeSingle();
@@ -117,8 +119,8 @@ class ProfileService extends ChangeNotifier {
         id: uid,
         fullName: row['full_name'] as String? ?? '',
         email: row['email'] as String? ?? svc.currentUserEmail,
-        phone: row['phone_number'] as String? ?? '',
-        identifierCode: row['identifier_code'] as String? ?? '',
+        phone: private.phone ?? '',
+        identifierCode: private.identifierCode ?? '',
         className: row['class_name'] as String? ?? '',
         avatarUrl: row['avatar_url'] as String?,
         memberId: mid?['member_id'] as String?,
