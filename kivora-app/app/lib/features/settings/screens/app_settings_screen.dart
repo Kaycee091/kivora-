@@ -7,6 +7,7 @@ import '../../../core/services/preferences_service.dart';
 import '../../../core/services/profile_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../widgets/account_actions.dart';
 
 /// Settings for every signed-in user: account, appearance, language, device.
 class AppSettingsScreen extends StatelessWidget {
@@ -30,6 +31,9 @@ class AppSettingsScreen extends StatelessWidget {
             _tile(context, Icons.manage_accounts_outlined, tr('Membership & account'), '/member/settings/account'),
           ]),
         ),
+        const SizedBox(height: 20),
+        _header('Branch & account'),
+        const AccountActionsCard(),
         const SizedBox(height: 20),
         _header(tr('Appearance')),
         KivoraCard(

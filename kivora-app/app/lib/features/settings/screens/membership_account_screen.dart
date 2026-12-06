@@ -2,48 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/strings.dart';
-import '../../../core/services/auth_service.dart';
 import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
 import '../../../core/widgets/membership_history.dart';
+import '../widgets/account_actions.dart';
 
 /// Membership & account: my current branch with "Leave branch", my
 /// membership request history, and "Deactivate account". Leaving a branch
 /// and deactivating the account are separate actions.
 class MembershipAccountScreen extends StatelessWidget {
   const MembershipAccountScreen({super.key});
-
-  Future<void> _leave(BuildContext context, String branchName) async {
-    final ok = await confirmKivora(context,
-        title: tr('Leave {branch}?').replaceAll('{branch}', branchName),
-        message: tr('You will stop being a member straight away: no more access to its members, chat, '
-            'attendance, documents or roles. Your Kivora account stays, and your past records are kept. '
-            'To come back you will need to ask to join again and be approved by an admin.'),
-        confirmLabel: tr('Leave branch'),
-        destructive: true);
-    if (!ok || !context.mounted) return;
-    try {
-      await KivoraService().leaveCurrentBranch();
-      if (context.mounted) context.go('/branch/removed');
-    } catch (e) {
-      if (context.mounted) showKivoraSnack(context, kErrorText(e), error: true);
-    }
-  }
-
-  Future<void> _deactivate(BuildContext context) async {
-    final password = await showDialog<String>(context: context, builder: (_) => const _DeactivateDialog());
-    if (password == null || !context.mounted) return;
-    try {
-      await AuthService().deactivateAccount(password);
-      if (context.mounted) {
-        showKivoraSnack(context, tr('Your account has been deactivated.'));
-        context.go('/welcome');
-      }
-    } catch (e) {
-      if (context.mounted) showKivoraSnack(context, kErrorText(e), error: true);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,9 +40,11 @@ class MembershipAccountScreen extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
-                if (inBranch && !k.isManagerOrAdmin) ...[
+                if (inBranch) ...[
                   Text(
-                    tr('Leaving ends your access to this branch only. Your account and past records stay.'),
+                    tr(k.isManagerOrAdmin
+                        ? 'You manage this branch. To leave, choose a member to become the admin.'
+                        : 'Leaving ends your access to this branch only. Your account and past records stay.'),
                     style: TextStyle(color: KivoraColors.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
@@ -81,14 +52,11 @@ class MembershipAccountScreen extends StatelessWidget {
                     key: const Key('leave-branch'),
                     style: OutlinedButton.styleFrom(
                         foregroundColor: KivoraColors.error, side: BorderSide(color: KivoraColors.error)),
-                    onPressed: () => _leave(context, branchName),
+                    onPressed: () => leaveBranchFlow(context),
                     icon: const Icon(Icons.logout),
-                    label: Text(tr('Leave branch')),
+                    label: Text(tr(k.isManagerOrAdmin ? 'Hand over and leave branch' : 'Leave Branch')),
                   ),
-                ] else if (inBranch)
-                  Text(tr('Branch admins cannot leave their own branch.'),
-                      style: TextStyle(color: KivoraColors.textSecondary, fontSize: 13))
-                else ...[
+                ] else ...[
                   const SizedBox(height: 6),
                   OutlinedButton.icon(
                     onPressed: () => context.go('/branch/gateway'),
@@ -117,9 +85,9 @@ class MembershipAccountScreen extends StatelessWidget {
                 FilledButton.icon(
                   key: const Key('deactivate-account'),
                   style: FilledButton.styleFrom(backgroundColor: KivoraColors.error),
-                  onPressed: () => _deactivate(context),
+                  onPressed: () => deactivateAccountFlow(context),
                   icon: const Icon(Icons.person_off_outlined),
-                  label: Text(tr('Deactivate account')),
+                  label: Text(tr('Deactivate Account')),
                 ),
               ]),
             ),
@@ -137,68 +105,3 @@ class MembershipAccountScreen extends StatelessWidget {
       );
 }
 
-/// Asks for the password (and an explicit tick) before deactivating.
-class _DeactivateDialog extends StatefulWidget {
-  const _DeactivateDialog();
-
-  @override
-  State<_DeactivateDialog> createState() => _DeactivateDialogState();
-}
-
-class _DeactivateDialogState extends State<_DeactivateDialog> {
-  final _password = TextEditingController();
-  bool _understood = false;
-  bool _hidden = true;
-
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ready = _understood && _password.text.isNotEmpty;
-    return AlertDialog(
-      title: Text(tr('Deactivate your account?')),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('You will be signed out everywhere and cannot sign in again with this account.')),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('deactivate-password'),
-            controller: _password,
-            obscureText: _hidden,
-            autofillHints: const [AutofillHints.password],
-            decoration: InputDecoration(
-              labelText: tr('Your password'),
-              suffixIcon: IconButton(
-                icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                onPressed: () => setState(() => _hidden = !_hidden),
-              ),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          CheckboxListTile(
-            key: const Key('deactivate-understood'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _understood,
-            onChanged: (v) => setState(() => _understood = v ?? false),
-            title: Text(tr('I understand that I will not be able to sign in again.'),
-                style: const TextStyle(fontSize: 13.5)),
-          ),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-        FilledButton(
-          key: const Key('deactivate-confirm'),
-          style: FilledButton.styleFrom(backgroundColor: KivoraColors.error),
-          onPressed: ready ? () => Navigator.pop(context, _password.text) : null,
-          child: Text(tr('Deactivate')),
-        ),
-      ],
-    );
-  }
-}

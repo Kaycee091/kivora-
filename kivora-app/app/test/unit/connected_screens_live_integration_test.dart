@@ -6,12 +6,14 @@ import 'package:kivora_app/core/routing/app_router.dart';
 import 'package:kivora_app/core/services/auth_service.dart';
 import 'package:kivora_app/core/services/kivora_service.dart';
 import 'package:kivora_app/core/services/storage_service.dart';
+import 'package:kivora_app/core/services/verification_session_service.dart';
 
 void main() {
   setUp(() {
     StorageService.useMemoryOnlyForTests();
     AuthService().switchToDemoMode();
     KivoraService().resetToDefaults();
+    VerificationSessionService().resetForTests();
   });
 
   group('Connected Screens Integration Tests', () {
@@ -144,11 +146,23 @@ void main() {
       await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
       await tester.pumpAndSettle();
 
+      // Without a published session there is nothing to check in to.
       appRouter.go('/member/attendance/check-in');
+      await tester.pumpAndSettle();
+      expect(find.text('No check-in sessions yet'), findsOneWidget);
+      expect(find.text('Check In'), findsNothing);
+
+      final now = DateTime.now();
+      final id = await VerificationSessionService().save(
+          branchId: 'branch-west',
+          title: 'Morning assembly',
+          startsAt: now.subtract(const Duration(minutes: 1)),
+          endsAt: now.add(const Duration(hours: 1)));
+      appRouter.go('/member/attendance/check-in',
+          extra: CheckInTarget(sessionId: id, title: 'Morning assembly', endsAt: now.add(const Duration(hours: 1))));
       await tester.pumpAndSettle();
 
       expect(find.text('Check In'), findsOneWidget);
-      expect(find.text('Check Out'), findsOneWidget);
 
       await tester.tap(find.text('Check In'));
       // Plugin calls (GPS, biometrics) resolve on real async time, not the fake clock.
@@ -159,6 +173,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(KivoraService().attendanceRecords.length, initialCount + 1);
+      expect(find.text('Checked In'), findsOneWidget);
+      expect(find.textContaining('You have successfully checked in for Morning assembly.'), findsOneWidget);
     });
   });
 }

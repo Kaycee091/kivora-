@@ -9,6 +9,7 @@ import 'private_details.dart';
 import 'auth_service.dart';
 import 'branch_data_service.dart';
 import 'storage_service.dart';
+import 'verification_session_service.dart';
 
 enum FieldType {
   text,
@@ -907,6 +908,38 @@ class KivoraService extends ChangeNotifier {
     } on PostgrestException catch (e) {
       if (e.code == 'PGRST202' || e.code == '42883') {
         throw StateError('Leaving a branch needs the latest Kivora database update.');
+      }
+      throw StateError(e.message);
+    }
+    await resolveLiveUserState();
+    if (_membershipStatus == 'removed') _removedBranchName ??= name;
+  }
+
+  /// Branch admin: makes [newAdminUserId] (an active member) the admin of the
+  /// current branch, then leaves it. The database refuses anyone but the
+  /// branch's own admin and keeps the branch managed at every moment.
+  Future<void> handOverAndLeave(String newAdminUserId) async {
+    final branchId = _currentBranchId;
+    if (branchId == null || _membershipStatus != 'approved') {
+      throw StateError('You are not a member of a branch.');
+    }
+    if (!isManagerOrAdmin) throw StateError('Only the branch admin can hand the branch over.');
+    final name = getBranchById(branchId)?.name;
+    if (!AuthService().isLiveMode) {
+      final target = _members[newAdminUserId];
+      if (target == null || target.branchId != branchId || target.status != 'Active') {
+        throw StateError('Choose an active member of this branch.');
+      }
+      _markRemoved(name);
+      return;
+    }
+    final db = Supabase.instance.client;
+    try {
+      await db.rpc('hand_over_branch', params: {'p_branch_id': branchId, 'p_new_admin': newAdminUserId});
+      await db.rpc('leave_branch', params: {'p_branch_id': branchId});
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') {
+        throw StateError('Handing over a branch needs the latest Kivora database update.');
       }
       throw StateError(e.message);
     }
@@ -2440,11 +2473,14 @@ class KivoraService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Checks the current user in or out. In LIVE mode the server decides the
-  /// result (timestamp, geofence distance, status); the device only supplies
-  /// its readings. Throws [StateError] with a readable message on failure.
+  /// Checks the current user in to (or out of) the check-in session
+  /// [sessionId]. The server decides everything (whether the session is open,
+  /// timestamp, geofence distance, status); the device only supplies its
+  /// readings. A check-in without a session is refused.
+  /// Throws [StateError] with a readable message on failure.
   Future<AttendanceResult> recordAttendance({
     required String action,
+    String? sessionId,
     double? latitude,
     double? longitude,
     double? accuracyMeters,
@@ -2468,6 +2504,7 @@ class KivoraService extends ChangeNotifier {
           'p_wifi_ssid': wifiSsid,
           'p_wifi_bssid': wifiBssid,
           'p_client_metadata': clientMetadata,
+          'p_session_id': sessionId,
         });
         final result = AttendanceResult.fromJson(Map<String, dynamic>.from(res as Map));
         if (result.success && !result.alreadyRecorded && action == 'check_in') {
@@ -2494,7 +2531,23 @@ class KivoraService extends ChangeNotifier {
       }
     }
 
-    // DEMO mode
+    // DEMO mode: the same session rules, checked against the offline store.
+    if (action == 'check_in' && sessionId == null) {
+      throw StateError('Choose a check-in session. You can only check in while a session published by your branch admin is open.');
+    }
+    final String message;
+    final String? sessionTitle;
+    if (sessionId != null) {
+      message = VerificationSessionService().offlineCheckIn(sessionId, action: action);
+      if (message.startsWith('You have already')) {
+        return AttendanceResult(
+            success: true, alreadyRecorded: true, action: action, overall: 'passed', message: message);
+      }
+      sessionTitle = VerificationSessionService.offlineTitle(sessionId);
+    } else {
+      message = 'You have checked out.';
+      sessionTitle = null;
+    }
     if (action == 'check_in') {
       recordSignIn(
         memberId: AuthService().currentUserId ?? _currentUserId,
@@ -2515,6 +2568,8 @@ class KivoraService extends ChangeNotifier {
       checkInTime: DateTime.now(),
       checkOutTime: action == 'check_out' ? DateTime.now() : null,
       branchName: currentBranch?.name,
+      sessionTitle: sessionTitle,
+      message: message,
     );
   }
 
@@ -2647,6 +2702,7 @@ class KivoraService extends ChangeNotifier {
       case 'P0002':
       case '22023':
       case '23505':
+      case '55000':
         return e.message;
       case 'PGRST202':
         return 'The database needs to be updated (migration 00015). Please contact the administrator.';

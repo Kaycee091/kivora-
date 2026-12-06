@@ -48,19 +48,19 @@ class VerificationResultScreen extends StatelessWidget {
           r?.message ?? 'We couldn\'t verify your attendance. Please try again or contact your branch administrator.';
     } else if (r?.alreadyRecorded == true) {
       title = isCheckOut ? 'Already Checked Out' : 'Already Checked In';
-      message = 'Your attendance for ${r?.sessionTitle ?? 'this session'} was already recorded.';
+      message = r?.message ?? 'You have already checked in for ${r?.sessionTitle ?? 'this session'}.';
     } else if (isCheckOut) {
       title = 'Checked Out';
       message = r?.durationSeconds != null
           ? 'You were present for ${_formatDuration(r!.durationSeconds!)}.'
           : 'Your check-out has been recorded.';
     } else {
-      title = needsReview ? 'Recorded for Review' : 'Verification Successful!';
-      final when = r?.checkInTime != null ? ' at ${_formatTime(r!.checkInTime!)}' : '';
-      final what = r?.sessionTitle ?? 'today\'s session';
+      title = needsReview ? 'Recorded for Review' : 'Checked In';
+      final when = r?.checkInTime != null ? ' Recorded at ${_formatTime(r!.checkInTime!.toLocal())}.' : '';
+      final what = r?.sessionTitle ?? 'this session';
       final late = r?.status == 'late' ? ' You were marked late.' : '';
       final review = needsReview ? ' A manager will confirm it because not every check could be completed.' : '';
-      message = 'Your attendance has been recorded for $what$when.$late$review';
+      message = 'You have successfully checked in for $what.$when$late$review';
     }
 
     return Scaffold(
@@ -140,7 +140,7 @@ class VerificationResultScreen extends StatelessWidget {
               ] else ...[
                 KivoraButton(
                   text: 'Try Again',
-                  onPressed: () => context.go('/member/attendance/check-in'),
+                  onPressed: () => context.go('/member/check-in'),
                 ),
                 const SizedBox(height: 12),
                 KivoraButton(

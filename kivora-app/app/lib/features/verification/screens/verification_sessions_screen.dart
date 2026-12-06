@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,10 +9,12 @@ import '../../../core/services/kivora_service.dart';
 import '../../../core/services/verification_session_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
+import 'check_in_schedule_editor.dart';
+import 'my_verifications_screen.dart' show checkInPill;
 
-/// Admins (and roles allowed to create sessions) schedule verifications,
-/// choose who takes part and follow the results. Members verify through the
-/// normal check-in during the session.
+/// Manage Check-Ins: admins (and roles an admin allowed to create sessions)
+/// publish check-in sessions for their branch, edit or cancel them and see who
+/// has and has not checked in. The database enforces every rule.
 class VerificationSessionsScreen extends StatefulWidget {
   const VerificationSessionsScreen({super.key});
   @override
@@ -18,7 +22,8 @@ class VerificationSessionsScreen extends StatefulWidget {
 }
 
 class _VerificationSessionsScreenState extends State<VerificationSessionsScreen> {
-  Future<List<VerificationSession>>? _future;
+  Future<(List<VerificationSession>, List<CheckInSchedule>)>? _future;
+  Timer? _tick;
   String? get _branchId => KivoraService().currentBranchId;
 
   @override
@@ -27,10 +32,15 @@ class _VerificationSessionsScreenState extends State<VerificationSessionsScreen>
     _load();
     // Live: check-ins and changes by other admins arrive through the branch feed.
     BranchDataService().addListener(_onChange);
+    // Sessions move between sections at their start and end times.
+    _tick = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _tick?.cancel();
     BranchDataService().removeListener(_onChange);
     super.dispose();
   }
@@ -41,7 +51,13 @@ class _VerificationSessionsScreenState extends State<VerificationSessionsScreen>
 
   void _load() {
     final b = _branchId;
-    _future = b == null ? null : VerificationSessionService().overview(b);
+    if (b == null) {
+      _future = null;
+      return;
+    }
+    final svc = VerificationSessionService();
+    // Schedules first: reading them also creates their next sessions.
+    _future = svc.schedules(b).then((sch) async => (await svc.overview(b), sch));
   }
 
   Future<void> _edit([VerificationSession? s]) async {
@@ -51,51 +67,157 @@ class _VerificationSessionsScreenState extends State<VerificationSessionsScreen>
     if (saved == true && mounted) setState(_load);
   }
 
+  Future<void> _editSchedule([CheckInSchedule? s]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => CheckInScheduleEditor(existing: s)),
+    );
+    if (saved == true && mounted) setState(_load);
+  }
+
+  Future<void> _newChoice() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const Key('new-one-time'),
+            leading: const Icon(Icons.event_outlined),
+            title: Text(tr('One-time session')),
+            subtitle: Text(tr('One date, a start and an end time')),
+            onTap: () => Navigator.pop(ctx, 'once'),
+          ),
+          ListTile(
+            key: const Key('new-recurring'),
+            leading: const Icon(Icons.event_repeat),
+            title: Text(tr('Recurring schedule')),
+            subtitle: Text(tr('Every day, every week, selected days or custom; one or more times a day')),
+            onTap: () => Navigator.pop(ctx, 'recurring'),
+          ),
+        ]),
+      ),
+    );
+    if (pick == 'once') await _edit();
+    if (pick == 'recurring') await _editSchedule();
+  }
+
+  Future<void> _scheduleStatus(CheckInSchedule s, String status) async {
+    if (status == 'cancelled') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Cancel this schedule?')),
+          content: Text(tr('No new sessions will be created and the upcoming ones are removed. Attendance already recorded is kept. This cannot be undone.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep'))),
+            FilledButton(
+                key: const Key('schedule-cancel-confirm'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tr('Cancel schedule'))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    try {
+      await VerificationSessionService().setScheduleStatus(s.id, status);
+      if (!mounted) return;
+      showKivoraSnack(
+          context,
+          tr(switch (status) {
+            'paused' => 'Schedule paused. Upcoming sessions were removed.',
+            'active' => 'Schedule resumed.',
+            _ => 'Schedule cancelled.',
+          }));
+      setState(_load);
+    } catch (e) {
+      if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
+    }
+  }
+
+  Future<void> _open(VerificationSession s) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => VerificationSessionDetail(session: s, onEdit: _edit)));
+    if (mounted) setState(_load);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: KivoraColors.background,
-      appBar: kivoraAppBar(context, tr('Verification sessions'),
+      appBar: kivoraAppBar(context, tr('Manage Check-Ins'),
           onBack: () => context.canPop() ? context.pop() : context.go('/manager/dashboard')),
       floatingActionButton: _branchId == null
           ? null
           : FloatingActionButton.extended(
               key: const Key('verification-new'),
-              onPressed: () => _edit(),
+              onPressed: _newChoice,
               icon: const Icon(Icons.add),
-              label: Text(tr('Schedule')),
+              label: Text(tr('New session')),
             ),
       body: _branchId == null
           ? const KivoraEmptyView(icon: Icons.apartment_outlined, title: 'No branch selected')
-          : FutureBuilder<List<VerificationSession>>(
+          : FutureBuilder<(List<VerificationSession>, List<CheckInSchedule>)>(
               future: _future,
               builder: (context, snap) {
                 if (snap.hasError) {
                   return KivoraErrorView(message: kErrorText(snap.error!), onRetry: () => setState(_load));
                 }
                 if (!snap.hasData) return const KivoraLoadingView();
-                final list = snap.data!;
-                if (list.isEmpty) {
+                final (list, schedules) = snap.data!;
+                if (list.isEmpty && schedules.isEmpty) {
                   return const KivoraEmptyView(
                     icon: Icons.event_available_outlined,
-                    title: 'No verifications scheduled',
-                    message: 'Tap Schedule to choose a date, a time and the members who should verify.',
+                    title: 'No check-in sessions yet',
+                    message: 'Tap New session to publish a one-time session or a recurring schedule. Members of '
+                        'this branch can check in only while a session is active.',
                   );
                 }
+                final now = CheckInClock.now();
+                List<VerificationSession> of(Set<CheckInState> st) =>
+                    list.where((s) => st.contains(s.stateAt(now))).toList();
+                final active = of({CheckInState.active})..sort((a, b) => a.endsAt.compareTo(b.endsAt));
+                final upcoming = of({CheckInState.upcoming})..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+                final done = of({CheckInState.expired});
+                final cancelled = of({CheckInState.cancelled});
                 return RefreshIndicator(
                   onRefresh: () async => setState(_load),
-                  child: ListView.separated(
+                  child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                    itemCount: list.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => _SessionCard(
-                      session: list[i],
-                      onOpen: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => VerificationSessionDetail(session: list[i], onEdit: _edit)));
-                        if (mounted) setState(_load);
-                      },
-                    ),
+                    children: [
+                      if (schedules.any((x) => x.status != 'cancelled')) ...[
+                        Text('${tr('Recurring schedules')} (${schedules.where((x) => x.status != 'cancelled').length})',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15, color: KivoraColors.textPrimary)),
+                        const SizedBox(height: 8),
+                        for (final sc in schedules.where((x) => x.status != 'cancelled'))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: CheckInScheduleCard(
+                                schedule: sc,
+                                onEdit: () => _editSchedule(sc),
+                                onStatus: (st) => _scheduleStatus(sc, st)),
+                          ),
+                        const SizedBox(height: 8),
+                      ],
+                      for (final (title, items) in [
+                        ('Active', active),
+                        ('Upcoming', upcoming),
+                        ('Completed', done),
+                        ('Cancelled', cancelled),
+                      ])
+                        if (items.isNotEmpty) ...[
+                          Text('${tr(title)} (${items.length})',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15, color: KivoraColors.textPrimary)),
+                          const SizedBox(height: 8),
+                          for (final s in items)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _SessionCard(session: s, now: now, onOpen: () => _open(s)),
+                            ),
+                          const SizedBox(height: 8),
+                        ],
+                    ],
                   ),
                 );
               },
@@ -104,29 +226,21 @@ class _VerificationSessionsScreenState extends State<VerificationSessionsScreen>
   }
 }
 
-String _statusLabel(String s) => switch (s) {
-      'open' => 'Open now',
-      'closed' => 'Finished',
-      'cancelled' => 'Cancelled',
-      _ => 'Scheduled',
-    };
-
-String _pill(String s) => switch (s) {
-      'open' => 'in_progress',
-      'closed' => 'completed',
-      'cancelled' => 'cancelled',
-      _ => 'scheduled',
-    };
+String _when(VerificationSession s) =>
+    '${kFormatDate(s.startsAt)} · ${kFormatTime(s.startsAt)} – ${kFormatTime(s.endsAt)}';
 
 class _SessionCard extends StatelessWidget {
   final VerificationSession session;
+  final DateTime now;
   final VoidCallback onOpen;
-  const _SessionCard({required this.session, required this.onOpen});
+  const _SessionCard({required this.session, required this.now, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
     final s = session;
+    final pill = checkInPill(s.stateAt(now));
     return KivoraCard(
+      key: Key('session-${s.id}'),
       onTap: onOpen,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -134,15 +248,15 @@ class _SessionCard extends StatelessWidget {
             child: Text(s.title,
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: KivoraColors.textPrimary)),
           ),
-          KivoraStatusPill(status: _pill(s.status), label: tr(_statusLabel(s.status))),
+          KivoraStatusPill(status: pill.status, label: tr(pill.label)),
         ]),
         const SizedBox(height: 6),
-        Text('${kFormatDateTime(s.startsAt)} – ${kFormatTime(s.endsAt)}',
-            style: TextStyle(color: KivoraColors.textSecondary, fontSize: 13)),
+        Text(_when(s), style: TextStyle(color: KivoraColors.textSecondary, fontSize: 13)),
         const SizedBox(height: 6),
         Text(
           '${s.includesAllMembers ? tr('All members') : '${s.participants} ${tr('members')}'} · '
-          '${s.verified} ${tr('verified')}${s.needsReview > 0 ? ' · ${s.needsReview} ${tr('need review')}' : ''}',
+          '${s.checkedIn} ${tr('checked in')} · ${s.notCheckedIn} ${tr('not checked in')}'
+          '${s.needsReview > 0 ? ' · ${s.needsReview} ${tr('need review')}' : ''}',
           style: TextStyle(color: KivoraColors.textMuted, fontSize: 12.5),
         ),
       ]),
@@ -150,7 +264,8 @@ class _SessionCard extends StatelessWidget {
   }
 }
 
-/// Participants and results of one verification, with edit and cancel.
+/// Attendance of one session (who checked in, who has not, totals) with edit
+/// and cancel while it can still change.
 class VerificationSessionDetail extends StatefulWidget {
   final VerificationSession session;
   final Future<void> Function(VerificationSession) onEdit;
@@ -181,29 +296,48 @@ class _VerificationSessionDetailState extends State<VerificationSessionDetail> {
 
   Future<void> _cancel() async {
     final reason = await askKivoraReason(context,
-        title: tr('Cancel this verification?'),
-        message: tr('Everyone chosen will be told it is cancelled.'),
-        confirmLabel: tr('Cancel verification'));
+        title: tr('Cancel this check-in session?'),
+        message: tr('Nobody can check in to a cancelled session. Members will be told it is cancelled.'),
+        confirmLabel: tr('Cancel session'));
     if (reason == null || !mounted) return;
     try {
       await VerificationSessionService().cancel(widget.session.id, reason: reason);
       if (!mounted) return;
-      showKivoraSnack(context, tr('Verification cancelled.'));
+      showKivoraSnack(context, tr('Check-in session cancelled.'));
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
     }
   }
 
+  Widget _person(VerificationParticipant p) => ListTile(
+        key: Key('participant-${p.userId}'),
+        contentPadding: EdgeInsets.zero,
+        leading: KivoraAvatar(name: p.name, imageUrl: p.avatarUrl, radius: 20),
+        title: Text(p.name, style: TextStyle(color: KivoraColors.textPrimary)),
+        subtitle: Text([
+          if ((p.className ?? '').isNotEmpty) p.className!,
+          if (p.memberId != null) 'ID ${p.memberId}',
+          if (p.checkedInAt != null) '${tr('at')} ${kFormatTime(p.checkedInAt!)}',
+        ].join(' · ')),
+        trailing: KivoraStatusPill(
+          status: !p.checkedIn ? 'pending' : (p.verificationStatus == 'passed' ? 'approved' : 'needs_review'),
+          label: tr(p.resultLabel),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final editable = s.status == 'scheduled' || s.status == 'open';
+    final state = s.state;
+    final editable = state == CheckInState.upcoming || state == CheckInState.active;
+    final pill = checkInPill(state);
     return Scaffold(
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, s.title, actions: [
         if (editable)
           IconButton(
+            key: const Key('verification-edit'),
             tooltip: tr('Edit'),
             icon: const Icon(Icons.edit_outlined),
             onPressed: () async {
@@ -215,45 +349,49 @@ class _VerificationSessionDetailState extends State<VerificationSessionDetail> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         KivoraCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            KivoraStatusPill(status: _pill(s.status), label: tr(_statusLabel(s.status))),
+            KivoraStatusPill(status: pill.status, label: tr(pill.label)),
             const SizedBox(height: 10),
-            KivoraInfoRow(icon: Icons.schedule, label: 'Starts', value: kFormatDateTime(s.startsAt)),
+            KivoraInfoRow(icon: Icons.event_outlined, label: 'Date', value: kFormatDate(s.startsAt)),
+            KivoraInfoRow(icon: Icons.schedule, label: 'Starts', value: kFormatTime(s.startsAt)),
             KivoraInfoRow(icon: Icons.timer_off_outlined, label: 'Ends', value: kFormatDateTime(s.endsAt)),
-            if ((s.notes ?? '').isNotEmpty) KivoraInfoRow(icon: Icons.notes, label: 'Notes', value: s.notes!),
+            if ((s.notes ?? '').isNotEmpty) KivoraInfoRow(icon: Icons.notes, label: 'Description', value: s.notes!),
             if ((s.cancelReason ?? '').isNotEmpty)
               KivoraInfoRow(icon: Icons.info_outline, label: 'Reason', value: s.cancelReason!),
-            const SizedBox(height: 6),
-            Text(tr('Members verify with the normal check-in while the session is open.'),
-                style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted)),
           ]),
         ),
         const SizedBox(height: 16),
-        Text(tr('Participants'), style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
-        const SizedBox(height: 8),
         FutureBuilder<List<VerificationParticipant>>(
           future: _people,
           builder: (context, snap) {
             if (snap.hasError) return Text(kErrorText(snap.error!), style: TextStyle(color: KivoraColors.error));
             if (!snap.hasData) return const Padding(padding: EdgeInsets.all(24), child: KivoraLoadingView());
             final people = snap.data!;
-            if (people.isEmpty) return Text(tr('No participants.'));
-            return Column(children: [
-              for (final p in people)
-                ListTile(
-                  key: Key('participant-${p.userId}'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: KivoraAvatar(name: p.name, imageUrl: p.avatarUrl, radius: 20),
-                  title: Text(p.name, style: TextStyle(color: KivoraColors.textPrimary)),
-                  subtitle: Text([
-                    if ((p.className ?? '').isNotEmpty) p.className!,
-                    if (p.memberId != null) 'ID ${p.memberId}',
-                    if (p.checkedInAt != null) kFormatTime(p.checkedInAt!),
-                  ].join(' · ')),
-                  trailing: KivoraStatusPill(
-                    status: p.verificationStatus ?? 'pending',
-                    label: tr(p.resultLabel),
-                  ),
+            final inside = people.where((p) => p.checkedIn).toList();
+            final missing = people.where((p) => !p.checkedIn).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                _Total(key: const Key('total-expected'), label: 'Expected', value: people.length),
+                _Total(key: const Key('total-checked-in'), label: 'Checked in', value: inside.length),
+                _Total(key: const Key('total-missing'), label: 'Not checked in', value: missing.length),
+              ]),
+              const SizedBox(height: 16),
+              Text('${tr('Checked in')} (${inside.length})',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+              if (inside.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(tr('Nobody has checked in yet.'), style: TextStyle(color: KivoraColors.textMuted)),
                 ),
+              for (final p in inside) _person(p),
+              const SizedBox(height: 12),
+              Text('${tr('Not checked in')} (${missing.length})',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+              if (missing.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(tr('Everyone has checked in.'), style: TextStyle(color: KivoraColors.textMuted)),
+                ),
+              for (final p in missing) _person(p),
             ]);
           },
         ),
@@ -264,7 +402,7 @@ class _VerificationSessionDetailState extends State<VerificationSessionDetail> {
             style: OutlinedButton.styleFrom(foregroundColor: KivoraColors.error),
             onPressed: _cancel,
             icon: const Icon(Icons.event_busy_outlined),
-            label: Text(tr('Cancel verification')),
+            label: Text(tr('Cancel session')),
           ),
         ],
       ]),
@@ -272,8 +410,27 @@ class _VerificationSessionDetailState extends State<VerificationSessionDetail> {
   }
 }
 
-/// Create or edit a verification: title, date, start and end time, notes and
-/// the members taking part (all members or a selection).
+class _Total extends StatelessWidget {
+  final String label;
+  final int value;
+  const _Total({super.key, required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: KivoraCard(
+          child: Column(children: [
+            Text('$value',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
+            const SizedBox(height: 2),
+            Text(tr(label),
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
+          ]),
+        ),
+      );
+}
+
+/// Create or edit a check-in session: title, date, start and end time, an
+/// optional description and who it is for (all members or a selection).
 class VerificationSessionEditor extends StatefulWidget {
   final VerificationSession? existing;
   const VerificationSessionEditor({super.key, this.existing});
@@ -291,6 +448,9 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
   final Set<String> _chosen = {};
   late Future<List<BranchMemberItem>> _members;
   bool _saving = false;
+
+  /// Once a session has begun its start can no longer move (database rule).
+  bool get _started => widget.existing != null && !widget.existing!.startsAt.isAfter(CheckInClock.now());
 
   @override
   void initState() {
@@ -324,7 +484,8 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
   DateTime _at(TimeOfDay t) => DateTime(_day.year, _day.month, _day.day, t.hour, t.minute);
 
   Future<void> _save() async {
-    final starts = _at(_start);
+    // A started session keeps its exact start instant.
+    final starts = _started ? widget.existing!.startsAt : _at(_start);
     var ends = _at(_end);
     if (!ends.isAfter(starts)) ends = ends.add(const Duration(days: 1)); // ends after midnight
     final members = _all ? null : _chosen.toList();
@@ -346,7 +507,7 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
         sessionId: widget.existing?.id,
       );
       if (!mounted) return;
-      showKivoraSnack(context, tr('Verification saved. The members have been notified.'));
+      showKivoraSnack(context, tr('Check-in session published. Members have been notified.'));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) showKivoraSnack(context, kErrorText(e), error: true);
@@ -359,17 +520,20 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: KivoraColors.background,
-      appBar: kivoraAppBar(context, widget.existing == null ? tr('Schedule a verification') : tr('Edit verification')),
+      appBar: kivoraAppBar(
+          context, widget.existing == null ? tr('New check-in session') : tr('Edit check-in session')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(
           key: const Key('verification-title'),
           controller: _title,
           maxLength: 120,
-          decoration: InputDecoration(labelText: tr('Title'), hintText: tr('e.g. Termly ID check')),
+          decoration: InputDecoration(labelText: tr('Title'), hintText: tr('e.g. Morning assembly')),
         ),
         const SizedBox(height: 8),
         ListTile(
+          key: const Key('verification-date'),
           contentPadding: EdgeInsets.zero,
+          enabled: !_started,
           leading: const Icon(Icons.event_outlined),
           title: Text(tr('Date')),
           subtitle: Text(kFormatDate(_day)),
@@ -386,7 +550,9 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
         Row(children: [
           Expanded(
             child: ListTile(
+              key: const Key('verification-start'),
               contentPadding: EdgeInsets.zero,
+              enabled: !_started,
               leading: const Icon(Icons.schedule),
               title: Text(tr('Starts')),
               subtitle: Text(_start.format(context)),
@@ -398,6 +564,7 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
           ),
           Expanded(
             child: ListTile(
+              key: const Key('verification-end'),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.timer_off_outlined),
               title: Text(tr('Ends')),
@@ -409,15 +576,19 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
             ),
           ),
         ]),
-        Text(tr('Times are in this device\'s time zone.'),
+        Text(
+            tr(_started
+                ? 'This session has started, so only its end time can change.'
+                : 'Times are in this device\'s time zone. Members can check in from the start time until the end time.'),
             style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
         const SizedBox(height: 12),
         TextField(
+          key: const Key('verification-notes'),
           controller: _notes,
           maxLength: 1000,
           minLines: 2,
           maxLines: 4,
-          decoration: InputDecoration(labelText: tr('Notes for members (optional)')),
+          decoration: InputDecoration(labelText: tr('Description (optional)')),
         ),
         const SizedBox(height: 4),
         SwitchListTile(
@@ -426,7 +597,7 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
           value: _all,
           onChanged: (v) => setState(() => _all = v),
           title: Text(tr('All members of the branch')),
-          subtitle: Text(_all ? tr('Everyone who is a member now') : '${_chosen.length} ${tr('selected')}'),
+          subtitle: Text(_all ? tr('Every member, including people who join later') : '${_chosen.length} ${tr('selected')}'),
         ),
         if (!_all)
           FutureBuilder<List<BranchMemberItem>>(
@@ -466,7 +637,7 @@ class _VerificationSessionEditorState extends State<VerificationSessionEditor> {
           onPressed: _saving ? null : _save,
           child: _saving
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(tr('Save and notify members')),
+              : Text(tr(widget.existing == null ? 'Publish and notify members' : 'Save and notify members')),
         ),
       ]),
     );

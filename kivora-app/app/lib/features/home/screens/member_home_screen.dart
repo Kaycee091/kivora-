@@ -227,7 +227,7 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                       if (isPresent) {
                         context.push('/member/attendance/history');
                       } else {
-                        context.push('/member/attendance/check-in');
+                        context.push('/member/check-in');
                       }
                     },
                     child: Container(
@@ -342,7 +342,7 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                             icon: Icons.fingerprint,
                             color: KivoraColors.primary,
                             onTap: () =>
-                                context.push('/member/attendance/check-in'),
+                                context.push('/member/check-in'),
                           ),
                           _QuickActionCard(
                             title: 'My Schedule',
@@ -353,7 +353,7 @@ class _MemberHomeScreenState extends State<MemberHomeScreen> {
                           _QuickActionCard(
                             title: 'Attendance History',
                             icon: Icons.access_time,
-                            color: Colors.teal,
+                            color: KivoraColors.accent,
                             onTap: () =>
                                 context.push('/member/attendance/history'),
                           ),

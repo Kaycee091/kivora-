@@ -46,9 +46,9 @@ class HelpSupportScreen extends StatelessWidget {
           'One of the checks could not be confirmed, for example weak GPS. Your check-in is saved and an admin reviews it.'
         ),
         (
-          'What is a scheduled verification?',
-          'An admin can ask chosen members to verify at a set date and time. You get a notification, and it appears '
-              'under My verifications. Check in while it is open to complete it.'
+          'How does check-in work?',
+          'Your branch admin publishes check-in sessions with a date, a start and an end time. You get a notification '
+              'and the session appears on your Check-In page. You can check in only while it is active.'
         ),
       ]
     ),

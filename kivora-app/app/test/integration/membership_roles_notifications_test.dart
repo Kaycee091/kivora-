@@ -144,6 +144,42 @@ void main() {
           isFalse);
     });
 
+    testWidgets('a role removed while the phone was offline closes its pages when the app comes back',
+        (tester) async {
+      tallScreen(tester);
+      asMember();
+      PermissionService.offlineGranted = {Perm.viewMemberIds};
+      await open(tester, '/member/home');
+      await PermissionService().refresh();
+      await tester.pumpAndSettle();
+      appRouter.go('/manager/members');
+      await tester.pumpAndSettle();
+      expect(path(), '/manager/members');
+
+      // The admin removes the role while this phone is offline: no live
+      // update arrives, so the page is still open.
+      PermissionService.offlineGranted = const {};
+      await tester.pump(const Duration(seconds: 1));
+      expect(path(), '/manager/members');
+
+      // Back online / back in the app: permissions are read again and the
+      // page closes without signing out.
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
+      expect(PermissionService().granted, isEmpty);
+      expect(path(), '/member/home');
+      expect(find.byKey(const Key('role-tools')), findsNothing);
+    });
+
     testWidgets('the role editor only offers permissions the app enforces',
         (tester) async {
       tallScreen(tester);

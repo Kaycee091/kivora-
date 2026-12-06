@@ -257,6 +257,7 @@ class BranchProfileService extends ChangeNotifier {
 
   /// Branding for the app shell (null = Kivora defaults).
   Color? get brandPrimary => _current?.brandPrimary;
+  Color? get brandSecondary => _current?.brandSecondary;
 
   void _followBranch() {
     final id = KivoraService().currentBranchId;

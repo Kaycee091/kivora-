@@ -17,6 +17,7 @@ import '../../features/home/screens/member_home_screen.dart';
 import '../../features/home/screens/notifications_screen.dart';
 import '../../features/verification/screens/my_verifications_screen.dart';
 import '../../features/verification/screens/verification_sessions_screen.dart';
+import '../services/verification_session_service.dart' show CheckInTarget;
 import '../../features/home/screens/announcements_screen.dart';
 import '../../features/home/screens/quick_actions_screen.dart';
 
@@ -114,7 +115,9 @@ bool delegatedManagerPath(String path, bool Function(String) has) {
   if (RegExp(r'^/manager/members/[^/]+$').hasMatch(path) && path != '/manager/members/overview') return ids || remove;
   if (path == '/manager/members') return ids || remove;
   if (path == '/manager/id-verify') return ids;
-  if (path == '/manager/verification-sessions' || path == '/manager/schedules') return has(Perm.createSession);
+  if (path == '/manager/check-ins' || path == '/manager/verification-sessions' || path == '/manager/schedules') {
+    return has(Perm.createSession);
+  }
   if (path == '/manager/announcements/new') return has(Perm.createAnnouncement);
   if (path == '/manager/settings/roles' || path == '/manager/roles/edit') return has(Perm.manageRoles);
   return false;
@@ -324,7 +327,14 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/member/home', builder: (_, __) => const MemberHomeScreen()),
 
     // ── Member Attendance (M12–M21) ──────────────────────────────
-    GoRoute(path: '/member/attendance/check-in', builder: (_, __) => const CheckInScreen()),
+    // Check-in always names a published session; without one the member sees
+    // their sessions instead (there is no open-ended check-in).
+    GoRoute(
+        path: '/member/attendance/check-in',
+        builder: (_, state) => state.extra is CheckInTarget
+            ? CheckInScreen(target: state.extra as CheckInTarget)
+            : const MyVerificationsScreen()),
+    GoRoute(path: '/member/check-in', builder: (_, __) => const MyVerificationsScreen()),
     GoRoute(path: '/member/attendance/biometric', builder: (_, __) => const BiometricVerificationScreen()),
     GoRoute(path: '/member/attendance/gps', builder: (_, __) => const GpsVerificationScreen()),
     GoRoute(
@@ -523,6 +533,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/manager/settings/attendance', builder: (_, __) => const AttendanceVerificationSettingsScreen()),
     GoRoute(path: '/manager/timetable', builder: (_, __) => const TimetableScreen()),
     GoRoute(path: '/manager/id-verify', builder: (_, __) => const IdVerifyScreen()),
+    GoRoute(path: '/manager/check-ins', builder: (_, __) => const VerificationSessionsScreen()),
     GoRoute(path: '/manager/verification-sessions', builder: (_, __) => const VerificationSessionsScreen()),
     GoRoute(path: '/member/verifications', builder: (_, __) => const MyVerificationsScreen()),
     GoRoute(path: '/member/timetable', builder: (_, __) => const TimetableScreen()),

@@ -159,7 +159,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                           decoration: BoxDecoration(
                             color: KivoraColors.primarySubtle,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFF99F6E4)),
+                            border: Border.all(color: KivoraColors.primaryLight),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -210,7 +210,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     decoration: BoxDecoration(
                       color: KivoraColors.primarySubtle,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF99F6E4)),
+                      border: Border.all(color: KivoraColors.primaryLight),
                     ),
                     child: Row(
                       children: [

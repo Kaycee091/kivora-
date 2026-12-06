@@ -583,6 +583,15 @@ await expectErr('a role manager cannot give themself another role', () => as('A'
 await expectErr('a role manager cannot add permissions to a role', () => as('A', `INSERT INTO public.role_permissions (role_id, permission_id) VALUES ($1,'members.remove')`, [rr]), /row-level security/);
 await expectErr('an ordinary member cannot assign roles', () => as('X', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr2, ids.X, bid]), /row-level security|active branch members/);
 ok((await db.query(`SELECT 1 FROM public.audit_logs WHERE action='role.assigned' AND target_id=$1`, [A])).rows.length >= 1, 'role assignment is audited');
+// Role test 6: a role in one branch gives nothing in another.
+const other = one(await as('N', `SELECT public.create_branch('Other Site') AS r`)).r.id;
+const otherRole = one(await as('N', `INSERT INTO public.role_definitions (branch_id, name) VALUES ($1,'Other role') RETURNING id`, [other])).id;
+ok(one(await as('A', `SELECT public.my_branch_permissions($1) AS p`, [other])).p.length === 0, 'a role in one branch gives no permissions in another');
+ok(one(await as('A', `SELECT public.has_branch_permission($1,'roles.manage_permissions') AS h`, [other])).h === false, 'the role manager has no role rights in another branch');
+await expectErr('a role manager cannot give roles in another branch', () => as('A', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [otherRole, ids.X, other]), /row-level security|active branch members/);
+await expectErr('a role cannot be used under another branch id', () => as('N', `INSERT INTO public.branch_role_members (role_id, user_id, branch_id) VALUES ($1,$2,$3)`, [rr2, N, other]), /.+/);
+ok((await as('A', `SELECT 1 FROM public.role_definitions WHERE branch_id=$1`, [other])).rows.length === 0, "another branch's roles stay hidden");
+ok((await as('A', `SELECT 1 FROM public.branch_membership_requests WHERE branch_id=$1`, [other])).rows.length === 0, "another branch's requests stay hidden");
 await expectOk('admin removes the role', () => as('N', `DELETE FROM public.branch_role_members WHERE role_id=$1 AND user_id=$2`, [rr, A]));
 ok(one(await as('A', `SELECT public.my_branch_permissions($1) AS p`, [bid])).p.length === 0, 'removing the role removes its permissions');
 ok((await db.query(`SELECT 1 FROM public.audit_logs WHERE action='role.unassigned' AND target_id=$1`, [A])).rows.length >= 1, 'role removal is audited');
@@ -613,6 +622,291 @@ ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, 
 await expectErr('nobody can set account status directly', () => as('X', `UPDATE public.profiles SET account_status='deactivated' WHERE id=$1`, [ids.X]), /administrator/);
 await expectErr('nor fake a deactivation date', () => as('X', `UPDATE public.profiles SET deactivated_at=now() WHERE id=$1`, [ids.X]), /administrator/);
 ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, [ids.X])).account_status !== 'suspended', 'nobody can change account status directly');
+}
+
+// ---------------- 00021 scheduled check-ins ----------------
+{
+const m21 = fs.readFileSync(path.join(MIG, '00021_scheduled_check_ins.sql'), 'utf8');
+await db.exec(m21); await db.exec(m21);
+console.log(`[${mode}] 00021 applied twice OK`);
+const ok = (c, name, extra) => c ? (pass++, console.log('  ok  ', name)) : (fail++, console.log('  FAIL', name, extra === undefined ? '' : JSON.stringify(extra)));
+async function asService(sql, params = []) {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', 'service_role', false); SET ROLE service_role;`);
+  try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const iso = (min) => new Date(Date.now() + min * 60000).toISOString();
+const blocked = async (who, sql, params) => { const r = await as(who, sql, params); if (!r.rows.length) throw new Error('0 rows (blocked)'); };
+async function person(key, id, name) {
+  ids[key] = id;
+  await db.query(`INSERT INTO auth.users (id, email, email_confirmed_at, raw_user_meta_data) VALUES ($1,$2,now(),$3)`, [id, `${key.toLowerCase()}@test.dev`, { full_name: name }]);
+  await db.query(`INSERT INTO public.profiles (id, email, full_name) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING`, [id, `${key.toLowerCase()}@test.dev`, name]);
+}
+async function join(key, branch, admin) {
+  const r = one(await as(key, `SELECT public.submit_membership_request($1,$2::jsonb,NULL) AS r`, [branch.branch_code, { full_name: 'Member ' + key }])).r;
+  await as(admin, `SELECT public.review_membership_request($1,'approved')`, [r.id]);
+}
+await person('P', 'a1000000-0000-0000-0000-000000000001', 'Admin P');
+await person('Q', 'a1000000-0000-0000-0000-000000000002', 'Member Q');
+await person('R', 'a1000000-0000-0000-0000-000000000003', 'Member R');
+await person('T', 'a1000000-0000-0000-0000-000000000004', 'Admin T');
+await person('S', 'a1000000-0000-0000-0000-000000000005', 'Member S');
+const bP = one(await as('P', `SELECT public.create_branch('Check-in Site') AS r`)).r;
+const bT = one(await as('T', `SELECT public.create_branch('Other Check-in Site') AS r`)).r;
+await join('Q', bP, 'P'); await join('R', bP, 'P'); await join('S', bT, 'T');
+const save = (who, branch, title, s, e, members = null, notes = null, id = null) =>
+  as(who, `SELECT public.save_verification_session($1,$2,$3,$4,$5,$6,$7) AS id`, [branch, title, s, e, members, notes, id]);
+const checkIn = (who, session, branch = null) => as(who, `SELECT public.record_attendance('check_in', $1, NULL, NULL, NULL, NULL, '{}'::jsonb, NULL, NULL, $2) AS r`, [branch, session]);
+const mine = async (who, branch = null) => (await as(who, `SELECT * FROM public.my_verification_sessions($1)`, [branch])).rows;
+
+// Test 1: members cannot create sessions.
+await expectErr('[1] members cannot create check-in sessions', () => save('Q', bP.id, 'Sneaky', iso(5), iso(60)), /permission/);
+await expectErr('[1] members cannot insert sessions into the table', () => as('Q', `INSERT INTO public.schedule_sessions (branch_id, title, start_time, end_time, session_kind) VALUES ($1,'Sneaky',now(),now()+interval '1 hour','verification')`, [bP.id]), /row-level security/);
+await expectErr('[1] outsiders cannot create sessions', () => save('X', bP.id, 'Sneaky', iso(5), iso(60)), /permission/);
+await expectErr('[1] an admin of another branch cannot create sessions here', () => save('T', bP.id, 'Sneaky', iso(5), iso(60)), /permission/);
+
+// Test 2: admins can create sessions (title, date, start, end, description).
+const up = one(await expectOk('[2] admin publishes an upcoming session', () => save('P', bP.id, 'Morning assembly', iso(10), iso(70), null, 'Bring your ID card'))).id;
+const act = one(await expectOk('[2] admin publishes a session that is open now', () => save('P', bP.id, 'Staff meeting', iso(-1), iso(30)))).id;
+const row = one(await db.query(`SELECT branch_id, created_by, includes_all_members, notes, session_kind FROM public.schedule_sessions WHERE id=$1`, [up]));
+ok(row.branch_id === bP.id && row.created_by === ids.P && row.includes_all_members && row.notes === 'Bring your ID card' && row.session_kind === 'verification', '[2] session belongs to the branch it was created in', row);
+await expectErr('[2] end must follow start', () => save('P', bP.id, 'Bad', iso(60), iso(10)), /after the start/);
+await expectErr('[2] a session cannot be created already over', () => save('P', bP.id, 'Bad', iso(-50), iso(-1)), /future/);
+await expectErr('[2] title is required', () => save('P', bP.id, '   ', iso(5), iso(60)), /title/);
+const nQ = (await db.query(`SELECT title, body, data_payload FROM public.notifications WHERE user_id=$1 AND title='New check-in session'`, [ids.Q])).rows;
+ok(nQ.length === 2 && nQ.some((n) => n.body.startsWith('Morning assembly · ') && /\d\d:\d\d–\d\d:\d\d/.test(n.body)) && nQ.every((n) => n.data_payload.route === '/member/check-in'), '[2] members are notified with title, date and time', nQ);
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='New check-in session'`, [ids.S])).rows.length === 0, '[2] members of other branches are not notified');
+
+// Test 3: sessions stay in their branch.
+const tOther = one(await save('T', bT.id, 'Other branch roll call', iso(-1), iso(30))).id;
+const qList = await mine('Q');
+ok(qList.some((s) => s.session_id === up) && qList.some((s) => s.session_id === act) && !qList.some((s) => s.session_id === tOther), '[3] member sees own branch sessions only', qList.map((s) => s.title));
+ok((await mine('S')).every((s) => s.branch_id === bT.id) && (await mine('S')).length === 1, '[3] the other branch sees only its own session');
+ok((await as('Q', `SELECT 1 FROM public.schedule_sessions WHERE branch_id=$1`, [bT.id])).rows.length === 0, '[3] sessions of another branch are not readable');
+ok((await mine('Q', bT.id)).length === 0, '[3] asking for another branch returns nothing');
+await expectErr('[3] cannot check in to another branch\'s session', () => checkIn('Q', tOther), /not an active member/);
+await expectErr('[3] a session cannot be used under another branch id', () => checkIn('Q', act, bT.id), /not found/);
+await expectErr('[3] another branch admin cannot see the sessions', () => as('T', `SELECT * FROM public.verification_sessions_overview($1)`, [bP.id]), /permission/);
+await expectErr('[3] another branch admin cannot see who checked in', () => as('T', `SELECT * FROM public.verification_session_participants($1)`, [act]), /permission/);
+await expectErr('[3] a session cannot be moved to another branch', () => as('P', `UPDATE public.schedule_sessions SET branch_id=$2 WHERE id=$1`, [up, bT.id]), /another branch|row-level security/);
+ok(qList.find((s) => s.session_id === up)?.status === 'upcoming' && qList.find((s) => s.session_id === act)?.status === 'active', '[3] statuses come from server time', qList.map((s) => [s.title, s.status]));
+
+// Test 4: no check-in before the start.
+await expectErr('[4] check-in before the start is refused', () => checkIn('Q', up), /not started/);
+ok((await db.query(`SELECT 1 FROM public.attendance_records WHERE session_id=$1`, [up])).rows.length === 0, '[4] nothing was recorded');
+
+// Unrestricted check-in is gone.
+await expectErr('check-in without a session is refused', () => as('Q', `SELECT public.record_attendance('check_in', $1) AS r`, [bP.id]), /Choose a check-in session/);
+await expectErr('old-style check-in with no arguments is refused', () => as('Q', `SELECT public.record_attendance('check_in') AS r`), /Choose a check-in session/);
+ok(one(await db.query(`SELECT count(*)::int n FROM public.schedule_sessions WHERE branch_id=$1 AND is_auto_daily`, [bP.id])).n === 0, 'no automatic daily session is created');
+
+// Test 5: check-in works during the session.
+const ci = one(await expectOk('[5] check-in while the session is active', () => checkIn('Q', act))).r;
+ok(ci.success && !ci.already_recorded && ci.message === 'You have successfully checked in for Staff meeting.' && ci.session_id === act && ci.check_in_time, '[5] confirmation names the session and the time is recorded', ci);
+ok((await mine('Q')).find((s) => s.session_id === act)?.checked_in_at, '[5] the member\'s list shows them as checked in');
+
+// Test 8: no double check-in.
+const again = one(await checkIn('Q', act)).r;
+ok(again.already_recorded && again.message === 'You have already checked in for Staff meeting.', '[8] a second check-in is reported, not recorded', again);
+ok(one(await db.query(`SELECT count(*)::int n FROM public.attendance_records WHERE session_id=$1 AND user_id=$2`, [act, ids.Q])).n === 1, '[8] exactly one record exists');
+
+// Sessions for chosen members only.
+const onlyR = one(await save('P', bP.id, 'R only', iso(-1), iso(30), [ids.R])).id;
+await expectErr('a member not chosen for a session cannot check in', () => checkIn('Q', onlyR), /not for you/);
+ok(!(await mine('Q')).some((s) => s.session_id === onlyR) && (await mine('R')).some((s) => s.session_id === onlyR), 'only chosen members see the session');
+
+// Tests 10 and 11: admins see attendance and who has not checked in.
+const ov = (await as('P', `SELECT * FROM public.verification_sessions_overview($1)`, [bP.id])).rows;
+const ovAct = ov.find((s) => s.session_id === act);
+ok(ovAct && ovAct.status === 'active' && ovAct.participants === 2 && ovAct.checked_in === 1 && ovAct.not_checked_in === 1, '[10] admin sees the attendance total', ovAct);
+ok(ov.find((s) => s.session_id === up)?.status === 'upcoming' && ov.find((s) => s.session_id === onlyR)?.participants === 1, '[10] overview lists every session with its status', ov.map((s) => [s.title, s.status, s.participants]));
+const parts = (await as('P', `SELECT * FROM public.verification_session_participants($1)`, [act])).rows;
+const pq = parts.find((p) => p.user_id === ids.Q), pr = parts.find((p) => p.user_id === ids.R);
+ok(pq?.checked_in === true && pq.checked_in_at && pr?.checked_in === false && pr.checked_in_at === null, '[10] admin sees who checked in and when', parts);
+ok(parts.filter((p) => !p.checked_in).map((p) => p.user_id).join() === ids.R, '[11] admin sees who has not checked in', parts);
+await expectErr('[10] members cannot see the attendance list', () => as('Q', `SELECT * FROM public.verification_session_participants($1)`, [act]), /permission/);
+await expectErr('[10] members cannot see the overview', () => as('Q', `SELECT * FROM public.verification_sessions_overview($1)`, [bP.id]), /permission/);
+
+// Tests 6 and 7: refused after the end; the session closes on its own.
+const short = one(await save('P', bP.id, 'Quick roll call', iso(-1), new Date(Date.now() + 2500).toISOString())).id;
+ok((await mine('R')).find((s) => s.session_id === short)?.status === 'active', '[7] session is active before its end time');
+await sleep(3000);
+ok((await mine('R')).find((s) => s.session_id === short)?.status === 'expired', '[7] at the end time it turns expired without anyone touching it');
+await expectErr('[6] check-in after the end is refused', () => checkIn('R', short), /ended/);
+ok((await as('P', `SELECT * FROM public.verification_sessions_overview($1)`, [bP.id])).rows.find((s) => s.session_id === short)?.not_checked_in === 2, '[11] after it ends, everyone who did not check in is listed as missing');
+await expectErr('expired sessions cannot be extended', () => save('P', bP.id, 'Quick roll call', iso(-1), iso(30), null, null, short), /ended/);
+await expectErr('expired sessions cannot be reactivated in the table', () => as('P', `UPDATE public.schedule_sessions SET end_time=now()+interval '1 hour' WHERE id=$1`, [short]), /ended/);
+await expectErr('expired sessions cannot be cancelled afterwards', () => as('P', `SELECT public.cancel_verification_session($1)`, [short]), /already ended/);
+
+// Test 9: cancelled sessions refuse attendance.
+const canc = one(await save('P', bP.id, 'Fire drill', iso(-1), iso(30))).id;
+await expectErr('members cannot cancel sessions', () => as('Q', `SELECT public.cancel_verification_session($1)`, [canc]), /permission/);
+await expectOk('[9] admin cancels a session', () => as('P', `SELECT public.cancel_verification_session($1,'Rain')`, [canc]));
+await expectErr('[9] check-in to a cancelled session is refused', () => checkIn('Q', canc), /cancelled/);
+ok((await mine('Q')).find((s) => s.session_id === canc)?.status === 'cancelled', '[9] members see it as cancelled');
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='Check-in session cancelled' AND body LIKE '%Rain%'`, [ids.Q])).rows.length === 1, '[9] members are told it was cancelled');
+await expectErr('[9] a cancelled session cannot be reopened', () => as('P', `UPDATE public.schedule_sessions SET status='scheduled' WHERE id=$1`, [canc]), /cannot be reopened/);
+await expectErr('[9] a cancelled session cannot be edited', () => save('P', bP.id, 'Fire drill', iso(-1), iso(40), null, null, canc), /cancelled/);
+
+// Editing rules.
+await expectErr('the start of a session that has begun cannot move', () => save('P', bP.id, 'Staff meeting', iso(5), iso(45), null, null, act), /started/);
+const times = async (id) => one(await db.query(`SELECT start_time, end_time FROM public.schedule_sessions WHERE id=$1`, [id]));
+const actStart = (await times(act)).start_time.toISOString();
+await expectOk('admin extends an active session', () => save('P', bP.id, 'Staff meeting', actStart, iso(45), null, null, act));
+await expectOk('admin reschedules an upcoming session', () => save('P', bP.id, 'Morning assembly', iso(20), iso(80), null, 'Bring your ID card', up));
+const nUp = (await db.query(`SELECT title FROM public.notifications WHERE user_id=$1 AND data_payload->>'session_id'=$2`, [ids.Q, up])).rows;
+ok(nUp.length === 1 && nUp[0].title === 'Check-in session changed', 'a change updates the unread notification instead of adding another', nUp);
+await expectErr('members cannot extend a session in the table', () => blocked('Q', `UPDATE public.schedule_sessions SET end_time=now()+interval '5 hours' WHERE id=$1 RETURNING id`, [act]));
+await expectErr('members cannot change session times', () => save('Q', bP.id, 'Staff meeting', iso(-1), iso(300), null, null, act), /permission/);
+
+// Test 13: the database blocks unauthorised attendance changes.
+const qRec = one(await db.query(`SELECT id FROM public.attendance_records WHERE session_id=$1 AND user_id=$2`, [act, ids.Q])).id;
+await expectErr('[13] members cannot insert attendance for someone else', () => as('Q', `INSERT INTO public.attendance_records (branch_id, session_id, user_id, check_in_time, status) VALUES ($1,$2,$3,now(),'present')`, [bP.id, act, ids.R]), /row-level security/);
+await expectErr('[13] members cannot insert their own attendance directly', () => as('R', `INSERT INTO public.attendance_records (branch_id, session_id, user_id, check_in_time, status) VALUES ($1,$2,$3,now(),'present')`, [bP.id, act, ids.R]), /row-level security/);
+await expectErr('[13] members cannot change another member\'s record', () => blocked('R', `UPDATE public.attendance_records SET status='absent' WHERE id=$1 RETURNING id`, [qRec]));
+await expectErr('[13] members cannot change their own record', () => blocked('Q', `UPDATE public.attendance_records SET status='late', check_in_time=now()-interval '1 day' WHERE id=$1 RETURNING id`, [qRec]));
+await expectErr('[13] members cannot delete records', () => blocked('Q', `DELETE FROM public.attendance_records WHERE id=$1 RETURNING id`, [qRec]));
+await expectErr('[13] members cannot add themselves to a session', () => as('Q', `INSERT INTO public.session_assignments (session_id, user_id, assignment_type) VALUES ($1,$2,'verification')`, [onlyR, ids.Q]), /row-level security/);
+await expectErr('[13] even admins cannot move a record to another person', () => as('P', `UPDATE public.attendance_records SET user_id=$2 WHERE id=$1`, [qRec, ids.R]), /cannot be changed/);
+await expectErr('[13] or to another session', () => as('P', `UPDATE public.attendance_records SET session_id=$2 WHERE id=$1`, [qRec, up]), /cannot be changed/);
+await expectErr('[13] other branch admins cannot touch the record', () => blocked('T', `UPDATE public.attendance_records SET status='absent' WHERE id=$1 RETURNING id`, [qRec]));
+ok(one(await db.query(`SELECT status, user_id FROM public.attendance_records WHERE id=$1`, [qRec])).user_id === ids.Q, '[13] the record is unchanged');
+await expectOk('admins can still review a record', () => as('P', `UPDATE public.attendance_records SET notes='Seen' WHERE id=$1`, [qRec]));
+
+// Test 12: notifications follow each person's settings.
+await as('Q', `SELECT public.register_push_token($1,'android')`, ['checkin-token-qqqqqqqqqqqqqqqqqqqqqq']);
+await as('R', `SELECT public.register_push_token($1,'android')`, ['checkin-token-rrrrrrrrrrrrrrrrrrrrrr']);
+await as('R', `INSERT INTO public.notification_settings (user_id, push_enabled, muted_categories) VALUES ($1, true, ARRAY['attendance'])`, [ids.R]);
+await db.query(`UPDATE public.notifications SET push_sent_at = now() WHERE push_sent_at IS NULL`);
+const eve = one(await save('P', bP.id, 'Evening check', iso(60), iso(90))).id;
+const claimed = (await asService(`SELECT * FROM public.claim_push_notifications(50)`)).rows;
+const cq = claimed.find((c) => c.recipient_id === ids.Q), cr = claimed.find((c) => c.recipient_id === ids.R);
+ok(cq?.tokens.length === 1 && cq.push_title === 'New check-in session' && /Evening check/.test(cq.push_body), '[12] push sent to a member who allows it', cq && { ...cq, tokens: cq.tokens.length });
+ok(cr && cr.tokens.length === 0, '[12] no push for a member who muted check-in notifications', cr && { ...cr, tokens: cr.tokens.length });
+ok((await as('R', `SELECT 1 FROM public.notifications WHERE data_payload->>'session_id'=$1`, [eve])).rows.length === 1, '[12] the muted member still sees it in the app');
+ok((await asService(`SELECT * FROM public.claim_push_notifications(50)`)).rows.length === 0, '[12] each notification is pushed once');
+const eveT = await times(eve);
+await expectOk('publishing again with no change sends nothing new', () => save('P', bP.id, 'Evening check', eveT.start_time.toISOString(), eveT.end_time.toISOString(), null, null, eve));
+ok(one(await db.query(`SELECT count(*)::int n FROM public.notifications WHERE user_id=$1 AND data_payload->>'session_id'=$2`, [ids.Q, eve])).n === 1, '[12] no repeated notifications');
+
+// People who leave lose access; check-out still works for the session.
+const co = one(await expectOk('check-out from a session', () => as('Q', `SELECT public.record_attendance('check_out', NULL, NULL, NULL, NULL, NULL, '{}'::jsonb, NULL, NULL, $1) AS r`, [act]))).r;
+ok(co.success && co.check_out_time, 'check-out time recorded', co);
+await as('R', `SELECT public.leave_branch($1)`, [bP.id]);
+await expectErr('a member who left cannot check in', () => checkIn('R', onlyR), /not an active member/);
+ok((await mine('R')).length === 0, 'a member who left no longer sees the branch sessions');
+}
+
+// ---------------- 00022 recurring check-ins, hand-over, leaving ----------------
+{
+const m22 = fs.readFileSync(path.join(MIG, '00022_recurring_check_ins_and_handover.sql'), 'utf8');
+await db.exec(m22); await db.exec(m22);
+console.log(`[${mode}] 00022 applied twice OK`);
+const ok = (c, name, extra) => c ? (pass++, console.log('  ok  ', name)) : (fail++, console.log('  FAIL', name, extra === undefined ? '' : JSON.stringify(extra)));
+const bP = one(await db.query(`SELECT id, branch_code FROM public.branches WHERE name='Check-in Site'`));
+const bT = one(await db.query(`SELECT id FROM public.branches WHERE name='Other Check-in Site'`)).id;
+ids.V = 'a1000000-0000-0000-0000-000000000006';
+await db.query(`INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ($1,'v@test.dev',now())`, [ids.V]);
+await db.query(`INSERT INTO public.profiles (id, email, full_name) VALUES ($1,'v@test.dev','Member V') ON CONFLICT (id) DO NOTHING`, [ids.V]);
+const rv = one(await as('V', `SELECT public.submit_membership_request($1,'{"full_name":"Member V"}'::jsonb,NULL) AS r`, [bP.branch_code])).r;
+await as('P', `SELECT public.review_membership_request($1,'approved')`, [rv.id]);
+
+const sched = (who, o) => as(who, `SELECT public.save_check_in_schedule($1,$2,$3::smallint[],$4::jsonb,$5::date,$6::date,$7,$8,$9,$10,$11) AS id`,
+  [o.branch ?? bP.id, o.title ?? 'Daily roll call', o.days ?? [1, 2, 3, 4, 5, 6, 7], JSON.stringify(o.slots ?? [{ start: '00:00', end: '23:59' }]),
+   o.from ?? today, o.to ?? null, o.tz ?? 'UTC', o.every ?? 1, o.members ?? null, o.notes ?? null, o.id ?? null]);
+const today = new Date().toISOString().slice(0, 10);
+const isoDow = (d) => ((d.getUTCDay() + 6) % 7) + 1;
+const tomorrow = new Date(Date.now() + 86400000);
+const sessionsOf = async (id) => (await db.query(`SELECT id, start_time, end_time, status FROM public.schedule_sessions WHERE schedule_id=$1 ORDER BY start_time`, [id])).rows;
+const mine = async (who) => (await as(who, `SELECT * FROM public.my_verification_sessions($1)`, [bP.id])).rows;
+
+// Permissions and validation.
+await expectErr('members cannot create schedules', () => sched('Q', {}), /permission/);
+await expectErr('admins of another branch cannot create schedules here', () => sched('T', {}), /permission/);
+await expectErr('members cannot write the schedule table', () => as('Q', `INSERT INTO public.check_in_schedules (branch_id, title, days_of_week, slots, starts_on) VALUES ($1,'x','{1}','[{"start":"08:00","end":"09:00"}]',now()::date)`, [bP.id]), /permission denied/);
+await expectErr('end before start is refused', () => sched('P', { slots: [{ start: '09:00', end: '08:00' }] }), /after its start/);
+await expectErr('overlapping times are refused', () => sched('P', { slots: [{ start: '08:00', end: '10:00' }, { start: '09:30', end: '11:00' }] }), /overlap/);
+await expectErr('at least one day', () => sched('P', { days: [] }), /day of the week/);
+await expectErr('unknown time zone refused', () => sched('P', { tz: 'Mars/Olympus' }), /time zone/);
+await expectErr('bad time format refused', () => sched('P', { slots: [{ start: '8am', end: '9am' }] }), /08:30/);
+await expectErr('last date before first date refused', () => sched('P', { from: today, to: '2000-01-01' }), /last date/);
+
+// Every day.
+await db.query(`UPDATE public.notifications SET is_read = TRUE`);
+const daily = one(await expectOk('admin creates a daily schedule', () => sched('P', { notes: 'At the gate' }))).id;
+const dailyS = await sessionsOf(daily);
+ok(dailyS.length === 8, 'today and the next 7 days are generated', dailyS.length);
+const active = dailyS[0];
+ok(new Date(active.start_time) <= new Date() && new Date(active.end_time) > new Date(), "today's session is active now");
+const qList = await mine('Q');
+ok(qList.filter((s) => dailyS.some((d) => d.id === s.session_id)).length === 8 && qList.find((s) => s.session_id === active.id)?.status === 'active', 'members see the generated sessions with their status');
+const ci = one(await as('Q', `SELECT public.record_attendance('check_in', NULL, NULL, NULL, NULL, NULL, '{}'::jsonb, NULL, NULL, $1) AS r`, [active.id])).r;
+ok(ci.success && ci.message === 'You have successfully checked in for Daily roll call.', 'check-in works in a generated session', ci);
+await expectErr('a generated session that has not started refuses check-in', () => as('Q', `SELECT public.record_attendance('check_in', NULL, NULL, NULL, NULL, NULL, '{}'::jsonb, NULL, NULL, $1)`, [dailyS[1].id]), /not started/);
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND title='New check-in schedule' AND body LIKE '%Every day · 00:00–23:59 (UTC)%'`, [ids.Q])).rows.length === 1, 'members are told about the schedule once, with its days and times');
+await as('Q', `SELECT * FROM public.my_verification_sessions($1)`, [bP.id]);
+ok((await sessionsOf(daily)).length === 8, 'opening the list again does not create duplicates');
+
+// Every week (one day), every 2 weeks, selected days, morning and evening.
+const weekly = one(await sched('P', { title: 'Weekly assembly', days: [isoDow(tomorrow)], slots: [{ start: '09:00', end: '10:00' }] })).id;
+ok((await sessionsOf(weekly)).length === 1, 'a weekly schedule makes one session in the next 7 days');
+const twoWeeks = one(await sched('P', { title: 'Fortnightly', days: [isoDow(tomorrow)], every: 2, from: tomorrow.toISOString().slice(0, 10), slots: [{ start: '09:00', end: '10:00' }] })).id;
+ok((await sessionsOf(twoWeeks)).length === 1, 'an every-2-weeks schedule is accepted');
+const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+const twice = one(await sched('P', { title: 'Morning and evening', slots: [{ start: '06:00', end: '07:00' }, { start: '18:00', end: '19:00' }] })).id;
+const expectTwice = 14 + [7 * 60, 19 * 60].filter((end) => end > nowMin).length;
+ok((await sessionsOf(twice)).length === expectTwice, 'several check-in times a day (morning and evening)', [(await sessionsOf(twice)).length, expectTwice]);
+const kiri = one(await sched('P', { title: 'Kiribati time', tz: 'Pacific/Kiritimati', from: tomorrow.toISOString().slice(0, 10), slots: [{ start: '09:00', end: '10:00' }] })).id;
+const kTimes = (await db.query(`SELECT DISTINCT to_char(start_time AT TIME ZONE 'Pacific/Kiritimati','HH24:MI') t FROM public.schedule_sessions WHERE schedule_id=$1`, [kiri])).rows;
+ok(kTimes.length === 1 && kTimes[0].t === '09:00', 'times follow the schedule\'s time zone', kTimes);
+const sel = one(await sched('P', { title: 'Mon Wed Fri', days: [1, 3, 5], from: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10), slots: [{ start: '08:00', end: '09:00' }] })).id;
+ok((await sessionsOf(sel)).every((s) => [1, 3, 5].includes(isoDow(new Date(s.start_time)))) && (await sessionsOf(sel)).length >= 2, 'selected days only, from the chosen first date');
+const chosen = one(await sched('P', { title: 'V only', members: [ids.V] })).id;
+ok(!(await mine('Q')).some((s) => s.title === 'V only') && (await mine('V')).some((s) => s.title === 'V only'), 'a schedule for chosen members reaches only them');
+
+// Isolation.
+ok((await as('T', `SELECT 1 FROM public.check_in_schedules WHERE branch_id=$1`, [bP.id])).rows.length === 0, 'another branch cannot read the schedules');
+ok((await as('Q', `SELECT 1 FROM public.check_in_schedules`)).rows.length === 0, 'members cannot read the schedule settings');
+ok(!(await as('S', `SELECT * FROM public.my_verification_sessions(NULL)`)).rows.some((s) => s.branch_id === bP.id), 'generated sessions never reach another branch');
+await expectErr('another branch admin cannot pause it', () => as('T', `SELECT public.set_check_in_schedule_status($1,'paused')`, [daily]), /permission/);
+await expectErr('members cannot pause it', () => as('Q', `SELECT public.set_check_in_schedule_status($1,'paused')`, [daily]), /permission/);
+const ov = (await as('P', `SELECT * FROM public.check_in_schedules_overview($1)`, [bP.id])).rows;
+ok(ov.length === 7 && ov.find((s) => s.schedule_id === daily)?.next_start, 'admin sees the schedules with the next session', ov.map((s) => s.title));
+
+// Edit: future sessions get the new times; the one with a check-in stays.
+await expectOk('admin edits the daily schedule', () => sched('P', { id: daily, slots: [{ start: '00:00', end: '23:58' }] }));
+const after = await sessionsOf(daily);
+ok(after.some((s) => s.id === active.id) && after.filter((s) => s.id !== active.id).every((s) => new Date(s.end_time).getUTCMinutes() === 58), 'edits change future sessions and keep the attended one', after.length);
+ok(one(await db.query(`SELECT count(*)::int n FROM public.notifications WHERE user_id=$1 AND data_payload->>'schedule_id'=$2 AND NOT is_read`, [ids.Q, daily])).n === 1, 'the change updates the unread notification instead of adding one');
+
+// Pause, resume, cancel.
+await expectOk('admin pauses the schedule', () => as('P', `SELECT public.set_check_in_schedule_status($1,'paused')`, [daily]));
+const paused = await sessionsOf(daily);
+ok(paused.length === 1 && paused[0].id === active.id, 'pausing removes future sessions and keeps the attended one', paused.length);
+await as('Q', `SELECT * FROM public.my_verification_sessions($1)`, [bP.id]);
+ok((await sessionsOf(daily)).length === 1, 'a paused schedule generates nothing');
+await expectOk('admin resumes it', () => as('P', `SELECT public.set_check_in_schedule_status($1,'active')`, [daily]));
+ok((await sessionsOf(daily)).length === 8, 'resuming generates the sessions again');
+await expectOk('admin cancels it', () => as('P', `SELECT public.set_check_in_schedule_status($1,'cancelled')`, [daily]));
+ok((await sessionsOf(daily)).length === 1, 'cancelling removes the future sessions');
+await expectErr('a cancelled schedule cannot be resumed', () => as('P', `SELECT public.set_check_in_schedule_status($1,'active')`, [daily]), /cancelled/);
+await expectErr('a cancelled schedule cannot be edited', () => sched('P', { id: daily }), /cancelled/);
+ok(one(await db.query(`SELECT count(*)::int n FROM public.attendance_records WHERE session_id=$1`, [active.id])).n === 1, 'attendance records are kept');
+
+// Leaving and handing over.
+await expectErr('the owner cannot just leave', () => as('P', `SELECT public.leave_branch($1)`, [bP.id]), /Hand it over/);
+await expectErr('only the owner can hand over', () => as('Q', `SELECT public.hand_over_branch($1,$2)`, [bP.id, ids.V]), /Only the branch owner/);
+await expectErr('cannot hand over to someone outside the branch', () => as('P', `SELECT public.hand_over_branch($1,$2)`, [bP.id, ids.S]), /active member/);
+await expectOk('owner hands the branch over to a member', () => as('P', `SELECT public.hand_over_branch($1,$2)`, [bP.id, ids.Q]));
+ok(one(await as('Q', `SELECT public.is_branch_manager($1) AS m`, [bP.id])).m === true, 'the new admin manages the branch');
+ok(one(await as('P', `SELECT public.is_branch_member($1) AS m`, [bP.id])).m === false && one(await as('P', `SELECT public.is_branch_manager($1) AS m`, [bP.id])).m === false, 'the old owner has no access any more');
+await expectErr('the old owner cannot manage check-ins any more', () => sched('P', {}), /permission/);
+await expectOk('the new admin can manage check-ins', () => sched('Q', { title: 'New admin schedule' }));
+ok((await db.query(`SELECT 1 FROM public.notifications WHERE user_id=$1 AND category='role' AND title='You are now the branch admin'`, [ids.Q])).rows.length === 1, 'the new admin is told (and the app reloads permissions)');
+ok((await db.query(`SELECT 1 FROM public.audit_logs WHERE action='branch_handed_over' AND target_id=$1`, [ids.Q])).rows.length === 1, 'the hand-over is audited');
+await expectErr('the new owner cannot leave without handing over', () => as('Q', `SELECT public.leave_branch($1)`, [bP.id]), /Hand it over/);
+await expectOk('an ordinary member still leaves normally', () => as('V', `SELECT public.leave_branch($1)`, [bP.id]));
+ok(one(await db.query(`SELECT account_status FROM public.profiles WHERE id=$1`, [ids.V])).account_status !== 'deactivated', 'leaving does not deactivate the account');
 }
 
 console.log(`\n[${mode}] ${pass} passed, ${fail} failed`);

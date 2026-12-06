@@ -7,6 +7,7 @@ import '../../../core/services/kivora_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/branch_header.dart';
 import '../../../core/widgets/kivora_states.dart';
+import '../widgets/branch_colour_picker.dart';
 
 /// Branch admins set the branch's display name, logo (and where it sits in
 /// the header) and colours. Changes reach every member of this branch only.
@@ -21,8 +22,8 @@ class BranchCustomizationScreen extends StatefulWidget {
 class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
   final _service = BranchProfileService();
   final _name = TextEditingController();
-  final _primary = TextEditingController();
-  final _secondary = TextEditingController();
+  Color? _primary;
+  Color? _accent;
   final _banner = TextEditingController();
   String _savedBanner = '';
   String _position = 'left';
@@ -33,18 +34,6 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
   bool _saving = false;
   bool _uploading = false;
   String? _error;
-
-  static const _swatches = [
-    '#0D9488',
-    '#2563EB',
-    '#7C3AED',
-    '#DB2777',
-    '#DC2626',
-    '#EA580C',
-    '#CA8A04',
-    '#16A34A',
-    '#0F172A'
-  ];
 
   String? get _branchId => KivoraService().currentBranchId;
 
@@ -57,8 +46,6 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _primary.dispose();
-    _secondary.dispose();
     _banner.dispose();
     super.dispose();
   }
@@ -71,8 +58,8 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
       if (!mounted) return;
       setState(() {
         _name.text = p.displayName ?? '';
-        _primary.text = p.brandPrimary == null ? '' : BranchProfile.toHex(p.brandPrimary!);
-        _secondary.text = p.brandSecondary == null ? '' : BranchProfile.toHex(p.brandSecondary!);
+        _primary = p.brandPrimary;
+        _accent = p.brandSecondary;
         _position = p.logoPosition;
         _logoSize = _savedLogoSize = p.logoSize;
         _logoUrl = p.logoUrl;
@@ -102,12 +89,6 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
     }
   }
 
-  String? _hexOrNull(TextEditingController c) {
-    final t = c.text.trim().toUpperCase();
-    if (t.isEmpty) return null;
-    return t.startsWith('#') ? t : '#$t';
-  }
-
   Future<void> _save({bool reset = false}) async {
     final id = _branchId;
     if (id == null) return;
@@ -127,8 +108,9 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
             'logo_position': _position,
             // Only sent when changed, so the rest still saves on an older database.
             if (_logoSize != _savedLogoSize) 'logo_size': _logoSize,
-            'brand_primary': _hexOrNull(_primary),
-            'brand_secondary': _hexOrNull(_secondary),
+            // Stored as colour values; the interface only ever shows colours.
+            'brand_primary': _primary == null ? null : BranchProfile.toHex(_primary!),
+            'brand_secondary': _accent == null ? null : BranchProfile.toHex(_accent!),
             // Only sent when changed (empty = back to the default text).
             if (_banner.text.trim() != _savedBanner) 'banner_text': _banner.text.trim(),
           };
@@ -156,7 +138,6 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final preview = BranchProfile.parseHex(_hexOrNull(_primary));
     return Scaffold(
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, 'Branch customization',
@@ -285,54 +266,75 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
                   const SizedBox(height: 16),
                   KivoraCard(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text(tr('Colours'), style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
+                      Text(tr('Colours'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Text(tr('Tap a palette, or choose the main and accent colours yourself. Only members of this branch see them.'),
+                          style: TextStyle(fontSize: 12, color: KivoraColors.textMuted)),
+                      const SizedBox(height: 10),
+                      Text(tr('Palettes'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                      const SizedBox(height: 6),
                       Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final hex in _swatches)
-                          InkWell(
-                            onTap: () => setState(() => _primary.text = hex),
-                            customBorder: const CircleBorder(),
-                            child: CircleAvatar(
-                              radius: 16,
-                              backgroundColor: BranchProfile.parseHex(hex),
-                              child: _hexOrNull(_primary) == hex
-                                  ? const Icon(Icons.check, size: 16, color: Colors.white)
-                                  : null,
+                        for (final p in kBrandPalettes)
+                          ChoiceChip(
+                            key: Key('palette-${p.name.toLowerCase()}'),
+                            selected: sameColour(_primary, p.primary) && sameColour(_accent, p.accent),
+                            onSelected: (_) => setState(() {
+                              _primary = p.primary;
+                              _accent = p.accent;
+                            }),
+                            avatar: SizedBox(
+                              width: 26,
+                              child: Stack(children: [
+                                CircleAvatar(radius: 9, backgroundColor: p.primary),
+                                Positioned(left: 9, child: CircleAvatar(radius: 9, backgroundColor: p.accent)),
+                              ]),
                             ),
+                            label: Text(tr(p.name)),
                           ),
                       ]),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const Key('custom-primary'),
-                        controller: _primary,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Main colour (hex)',
-                          hintText: '#0D9488',
-                          prefixIcon: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: CircleAvatar(radius: 8, backgroundColor: preview ?? KivoraColors.kivoraTeal),
-                          ),
+                      const SizedBox(height: 16),
+                      Text(tr('Main colour'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                      Text(tr('App bars, buttons, selected tabs and icons'), style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
+                      const SizedBox(height: 8),
+                      BranchColourPicker(
+                        keyPrefix: 'colour-main',
+                        value: _primary,
+                        noneLabel: 'Kivora teal',
+                        noneColour: KivoraColors.kivoraTeal,
+                        onChanged: (c) => setState(() => _primary = c),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(tr('Accent colour'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                      Text(tr('Highlights, badges and the add button'), style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
+                      const SizedBox(height: 8),
+                      BranchColourPicker(
+                        keyPrefix: 'colour-accent',
+                        value: _accent,
+                        noneLabel: 'Same as the main colour',
+                        noneColour: _primary ?? KivoraColors.kivoraTeal,
+                        onChanged: (c) => setState(() => _accent = c),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(tr('Preview'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                      const SizedBox(height: 8),
+                      BranchColourPreview(primary: _primary, accent: _accent),
+                      const SizedBox(height: 6),
+                      Text(tr('Colours are adjusted automatically, if needed, so text and buttons stay easy to read in light and dark mode.'),
+                          style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('colour-reset'),
+                          onPressed: _primary == null && _accent == null
+                              ? null
+                              : () => setState(() {
+                                    _primary = null;
+                                    _accent = null;
+                                  }),
+                          icon: const Icon(Icons.restart_alt),
+                          label: Text(tr('Reset colours to the Kivora default')),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const Key('custom-secondary'),
-                        controller: _secondary,
-                        decoration:
-                            const InputDecoration(labelText: 'Accent colour (hex, optional)', hintText: '#6366F1'),
-                      ),
-                      if (preview != null) ...[
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          _previewChip('Light', KivoraColors.readableBrand(preview, dark: false)),
-                          const SizedBox(width: 8),
-                          _previewChip('Dark', KivoraColors.readableBrand(preview, dark: true)),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text(tr('Buttons use this colour, adjusted if needed so text on it stays readable.'),
-                            style: TextStyle(fontSize: 11.5, color: KivoraColors.textMuted)),
-                      ],
                     ]),
                   ),
                   const SizedBox(height: 20),
@@ -350,14 +352,6 @@ class _BranchCustomizationScreenState extends State<BranchCustomizationScreen> {
     );
   }
 
-  Widget _previewChip(String label, Color c) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(10)),
-          alignment: Alignment.center,
-          child: Text('$label mode', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        ),
-      );
 }
 
 /// What the home header will look like: the same layout rules as the real

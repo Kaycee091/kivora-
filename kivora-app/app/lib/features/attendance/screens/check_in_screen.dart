@@ -1,18 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/branch_profile_service.dart';
 import '../../../core/services/device_verification.dart';
 import '../../../core/services/kivora_service.dart';
+import '../../../core/services/verification_session_service.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_components.dart';
 import '../../../core/l10n/strings.dart';
+import '../../../core/widgets/kivora_states.dart' show kFormatTime;
 
-/// Check-in / check-out. The device collects only the evidence the branch asks
-/// for (Wi-Fi, location, fingerprint); the server (`record_attendance`) makes
-/// the decision and never approves a method that was not satisfied.
+/// Check-in to (or check-out of) one published session. The device collects
+/// only the evidence the branch asks for (Wi-Fi, location, fingerprint); the
+/// server (`record_attendance`) decides, including whether the session is
+/// still open. The button turns off by itself at the session's end time.
 class CheckInScreen extends StatefulWidget {
-  const CheckInScreen({super.key});
+  final CheckInTarget target;
+  const CheckInScreen({super.key, required this.target});
 
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
@@ -21,6 +27,9 @@ class CheckInScreen extends StatefulWidget {
 class _CheckInScreenState extends State<CheckInScreen> {
   final _branch = BranchProfileService();
   bool _isVerifying = false;
+  Timer? _tick;
+  bool get _checkOut => widget.target.action == 'check_out';
+  bool get _ended => !_checkOut && !CheckInClock.now().isBefore(widget.target.endsAt);
   final _status = <String, String>{'gps': 'ready', 'bio': 'ready', 'wifi': 'ready'};
   final _detail = <String, String>{
     'gps': 'We check that you are at your branch',
@@ -32,6 +41,19 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void initState() {
     super.initState();
     if (_branch.current == null) _branch.refresh();
+    if (!_checkOut) {
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        if (_ended) _tick?.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   void _set(String key, String status, String detail) {
@@ -42,7 +64,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
     });
   }
 
-  Future<void> _start(String action) async {
+  Future<void> _start() async {
+    final action = widget.target.action;
+    if (_ended) return;
     final profile = _branch.current;
     final useGps = profile?.verifyLocation ?? true;
     final useBio = profile?.verifyFingerprint ?? false;
@@ -76,6 +100,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     try {
       final result = await KivoraService().recordAttendance(
         action: action,
+        sessionId: widget.target.sessionId,
         latitude: position?.latitude,
         longitude: position?.longitude,
         accuracyMeters: position?.accuracy,
@@ -107,10 +132,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('Attendance')),
+        title: Text(widget.target.title),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/member/home'),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/member/check-in'),
         ),
       ),
       body: SafeArea(
@@ -139,7 +164,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    tr('Ready for verification'),
+                    tr(_ended ? 'This check-in session has ended.' : (_checkOut ? 'Ready to check out' : 'Ready for verification')),
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                   ),
                   const SizedBox(height: 6),
@@ -190,16 +215,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  KivoraButton(
-                    text: tr(_isVerifying ? 'Verifying...' : 'Check In'),
-                    isLoading: _isVerifying,
-                    onPressed: _isVerifying ? null : () => _start('check_in'),
-                  ),
+                  if (!_checkOut && !_ended)
+                    Text(
+                      '${tr('Open until')} ${kFormatTime(widget.target.endsAt)}',
+                      style: TextStyle(fontSize: 13, color: KivoraColors.textSecondary),
+                    ),
                   const SizedBox(height: 12),
                   KivoraButton(
-                    text: tr('Check Out'),
-                    isOutline: true,
-                    onPressed: _isVerifying ? null : () => _start('check_out'),
+                    key: const Key('check-in-submit'),
+                    text: tr(_isVerifying ? 'Verifying...' : (_checkOut ? 'Check Out' : 'Check In')),
+                    isLoading: _isVerifying,
+                    onPressed: _isVerifying || _ended ? null : _start,
                   ),
                   const SizedBox(height: 10),
                 ],

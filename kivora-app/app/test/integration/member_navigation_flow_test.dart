@@ -6,11 +6,13 @@ import 'package:kivora_app/core/routing/app_router.dart';
 
 import 'package:kivora_app/core/services/auth_service.dart';
 import 'package:kivora_app/core/services/kivora_service.dart';
+import 'package:kivora_app/core/services/verification_session_service.dart';
 
 void main() {
   setUp(() {
     AuthService().switchToDemoMode();
     KivoraService().resetToDefaults();
+    VerificationSessionService().resetForTests();
     appRouter.go('/welcome');
   });
 
@@ -56,8 +58,23 @@ void main() {
     expect(find.text('Attendance History'), findsOneWidget);
     expect(find.text('Digital ID Card'), findsOneWidget);
 
-    // 5. Navigate to Check In
+    // 5. Navigate to Check In: nothing to check in to until an admin publishes a session.
     await tester.tap(find.text('Check In'));
+    await tester.pumpAndSettle();
+    expect(find.text('No check-in sessions yet'), findsOneWidget);
+
+    final now = DateTime.now();
+    final sessionId = await VerificationSessionService().save(
+        branchId: KivoraService().currentBranchId!,
+        title: 'Morning assembly',
+        startsAt: now.subtract(const Duration(minutes: 5)),
+        endsAt: now.add(const Duration(hours: 1)));
+    appRouter.go('/member/home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check In'));
+    await tester.pumpAndSettle();
+    expect(find.text('Active (1)'), findsOneWidget);
+    await tester.tap(find.byKey(Key('check-in-button-$sessionId')));
     await tester.pumpAndSettle();
 
     // Verify Check In Screen
@@ -69,7 +86,7 @@ void main() {
     expect(find.text('Branch Wi-Fi'), findsNothing);
 
     // 6. Start Verification
-    await tester.tap(find.text('Check In'));
+    await tester.tap(find.byKey(const Key('check-in-submit')));
     // Location and biometric plugins are unavailable in tests; demo mode still records
     // Plugin calls (GPS, biometrics) resolve on real async time, not the fake clock.
     for (var i = 0; i < 6; i++) {
@@ -79,8 +96,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Verification Result Screen
-    expect(find.text('Verification Successful!'), findsOneWidget);
-    expect(find.textContaining("Your attendance has been recorded for today's session"), findsOneWidget);
+    expect(find.text('Checked In'), findsOneWidget);
+    expect(find.textContaining('You have successfully checked in for Morning assembly.'), findsOneWidget);
     expect(find.text('View Details'), findsOneWidget);
     expect(find.text('Back to Dashboard'), findsOneWidget);
 

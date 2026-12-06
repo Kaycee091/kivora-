@@ -48,7 +48,7 @@ class _BiometricVerificationScreenState extends State<BiometricVerificationScree
     return Scaffold(
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, 'Biometric Verification',
-          onBack: () => context.canPop() ? context.pop() : context.go('/member/attendance/check-in')),
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/check-in')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         Center(
           child: Container(
@@ -82,7 +82,7 @@ class _BiometricVerificationScreenState extends State<BiometricVerificationScree
         KivoraButton(
           text: 'Continue to check-in',
           isOutline: true,
-          onPressed: () => context.go('/member/attendance/check-in'),
+          onPressed: () => context.go('/member/check-in'),
         ),
       ]),
     );

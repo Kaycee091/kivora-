@@ -15,9 +15,9 @@ class MembershipEndedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = KivoraService().removedBranchName;
-    final message = name == null || name.trim().isEmpty
-        ? tr('You are no longer a member of this branch.')
-        : tr('You are no longer a member of {branch}.').replaceAll('{branch}', name.trim());
+    // Always the same sentence; the branch name, when known, goes underneath.
+    final message = tr('You are no longer a member of this branch.');
+    final branch = name == null || name.trim().isEmpty ? null : name.trim();
     return Scaffold(
       backgroundColor: KivoraColors.background,
       body: SafeArea(
@@ -35,6 +35,13 @@ class MembershipEndedScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: KivoraColors.textPrimary),
                 ),
+                if (branch != null) ...[
+                  const SizedBox(height: 6),
+                  Text(branch,
+                      key: const Key('membership-ended-branch'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: KivoraColors.textSecondary)),
+                ],
                 const SizedBox(height: 10),
                 Text(
                   tr('Your access to its members, chat, attendance and other branch information has ended. '

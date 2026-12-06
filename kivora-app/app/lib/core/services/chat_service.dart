@@ -183,6 +183,7 @@ class ChatFiles {
 /// enforced by RLS and the chat_* database functions.
 class ChatService extends ChangeNotifier {
   static final ChatService _instance = ChatService._();
+  static int _offlineSeq = 0;
   factory ChatService() => _instance;
   ChatService._();
 
@@ -368,7 +369,8 @@ class ChatService extends ChangeNotifier {
 
     if (!_live) {
       final m = ChatMessage(
-        id: 'chat-${DateTime.now().microsecondsSinceEpoch}',
+        // The clock alone can repeat on fast sends (Windows timer resolution).
+        id: 'chat-${DateTime.now().microsecondsSinceEpoch}-${_offlineSeq++}',
         branchId: branchId,
         senderId: _me,
         senderName: KivoraService().currentUserName.isEmpty ? 'You' : KivoraService().currentUserName,

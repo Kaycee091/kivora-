@@ -61,7 +61,7 @@ class AboutKivoraScreen extends StatelessWidget {
             tr('Kivora helps branches such as schools, churches and organisations take attendance they can trust. '
                 'Members check in with the checks their branch chooses (Wi-Fi, location and fingerprint), carry a '
                 'digital ID card, and keep in touch through branch chat, personal messages and announcements. '
-                'Admins manage members, roles, schedules and verification sessions, and see reports as they happen.'),
+                'Admins manage members, roles, schedules and check-in sessions, and see reports as they happen.'),
             style: TextStyle(color: KivoraColors.textSecondary, height: 1.5),
           ),
         ),

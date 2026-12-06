@@ -103,14 +103,14 @@ class _ManagerShortcutsState extends State<ManagerShortcuts> {
         ],
       ),
       const SizedBox(height: 12),
-      // Scheduled verification sessions (directly under the operation boxes).
+      // Manage Check-Ins (directly under the operation boxes).
       Material(
         color: KivoraColors.surface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           key: const Key('verification-sessions-box'),
           borderRadius: BorderRadius.circular(16),
-          onTap: () => context.push('/manager/verification-sessions'),
+          onTap: () => context.push('/manager/check-ins'),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -122,10 +122,10 @@ class _ManagerShortcutsState extends State<ManagerShortcuts> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('Verification sessions'),
+                  Text(tr('Manage Check-Ins'),
                       style: TextStyle(fontWeight: FontWeight.bold, color: KivoraColors.textPrimary)),
                   const SizedBox(height: 2),
-                  Text(tr('Schedule verifications, choose members and see results'),
+                  Text(tr('Publish check-in sessions and see who checked in'),
                       style: TextStyle(fontSize: 12, color: KivoraColors.textSecondary)),
                 ]),
               ),

@@ -38,8 +38,9 @@ class KivoraApp extends ConsumerWidget {
       builder: (context, _) {
         final dark = prefs.isDark;
         final brand = branding.brandPrimary;
-        KivoraColors.configure(dark: dark, brandPrimary: brand);
-        final look = '${dark ? 'dark' : 'light'}-${brand?.toARGB32()}-${prefs.localeCode}';
+        final accent = branding.brandSecondary;
+        KivoraColors.configure(dark: dark, brandPrimary: brand, brandSecondary: accent);
+        final look = '${dark ? 'dark' : 'light'}-${brand?.toARGB32()}-${accent?.toARGB32()}-${prefs.localeCode}';
         if (_lastLook != null && _lastLook != look) {
           final root = context as Element;
           WidgetsBinding.instance.addPostFrameCallback((_) {

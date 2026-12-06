@@ -111,3 +111,20 @@ Verified with: `flutter analyze` (no issues), `flutter test` (146/146, including
 | 8 | Small screens | [x] | Home quick-action tiles and the permissions card fit at 320 px. |
 
 Migration **00020** (and 00018/00019 if still missing) must be applied in the Supabase SQL editor; the deactivate endpoint needs Render to redeploy from the pushed code.
+
+## Web admin round (December 2026)
+
+The old web admin pages were static mock-ups (hard-coded names and numbers, no sign-in). They were replaced by five working sections on real data: Dashboard, Users, Branches, Membership requests, Settings. Old addresses redirect to the new pages.
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Dashboard | [x] | Registered users, new users (7 days / today), users in a branch vs. registered but not in a branch, requests waiting. Newest registrations with member ID, time and branch status; one activity feed (registered, asked to join, approved, not accepted, left/removed, branch created). |
+| New users from the app | [x] | Read from `profiles` (created when an account is made in the app) with `member_ids`; account and branch membership shown as separate states. |
+| Users | [x] | Search by name, email or member ID (server-side, paged 25 at a time); user page with account status, email verified, last sign-in, branch history and request history. No phone numbers, ID numbers, PINs or tokens are returned. |
+| Branches | [x] | Members, admins, waiting requests, approvals in the last 7 days, active invite codes; branch page with members, waiting, recently approved, recently left, invite codes. Read-only: approving/removing stays with branch admins in the app. |
+| Membership requests | [x] | Waiting / approved / rejected / cancelled / all, paged. Read-only. |
+| Live updates | [x] | Each page reloads every 10–20 s while visible, on focus and on reconnect; each reload replaces the list, so nothing is duplicated. |
+| Access | [x] | Sign in with a Kivora account; every `/api/admin/*` call checks the verified session against `KIVORA_ADMIN_EMAILS` on the server (unverified emails never count). Service key stays on the server; browser bundle checked for secrets. |
+| Responsive | [x] | Checked at 390, 820 and 1440 px wide: no sideways scrolling; phones get stacked lists. |
+
+Verified with: `tsc` clean, 65/65 API tests (including access checks for every admin route and the data queries against an in-memory database), production build, and local checks that every admin route refuses no session and a fake session. **Not yet verified against the live database with a real admin sign-in**: needs `KIVORA_ADMIN_EMAILS` set on Render.

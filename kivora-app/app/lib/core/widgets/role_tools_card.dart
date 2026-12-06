@@ -30,8 +30,8 @@ List<RoleTool> roleToolsFor(Set<String> granted) => [
         const RoleTool('id-verify', 'Verify Digital ID', 'Check a member’s ID', Icons.qr_code_scanner,
             '/manager/id-verify'),
       if (granted.contains(Perm.createSession)) ...[
-        const RoleTool('sessions', 'Verification sessions', 'Create and manage sessions', Icons.event_available_outlined,
-            '/manager/verification-sessions'),
+        const RoleTool('sessions', 'Manage Check-Ins', 'Publish check-in sessions', Icons.event_available_outlined,
+            '/manager/check-ins'),
         const RoleTool('timetable', 'Timetable', 'Edit the branch timetable', Icons.calendar_view_week_outlined,
             '/member/timetable'),
       ],

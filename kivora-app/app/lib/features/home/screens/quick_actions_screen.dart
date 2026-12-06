@@ -13,7 +13,7 @@ class QuickActionsScreen extends StatelessWidget {
         'title': 'Check In',
         'icon': Icons.fingerprint,
         'color': KivoraColors.primary,
-        'route': '/member/attendance/check-in',
+        'route': '/member/check-in',
       },
       {
         'title': 'My Schedule',
@@ -24,7 +24,7 @@ class QuickActionsScreen extends StatelessWidget {
       {
         'title': 'Attendance History',
         'icon': Icons.history_toggle_off,
-        'color': const Color(0xFF14B8A6),
+        'color': KivoraColors.accent,
         'route': '/member/attendance/history',
       },
       {

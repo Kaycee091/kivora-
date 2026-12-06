@@ -7,6 +7,7 @@ import 'package:kivora_app/core/services/auth_service.dart';
 import 'package:kivora_app/core/services/branch_profile_service.dart';
 import 'package:kivora_app/core/services/kivora_service.dart';
 import 'package:kivora_app/core/services/storage_service.dart';
+import 'package:kivora_app/core/services/verification_session_service.dart';
 
 /// Widget flows for the screens rebuilt on BranchDataService, in demo mode.
 void main() {
@@ -14,6 +15,7 @@ void main() {
     StorageService.useMemoryOnlyForTests();
     AuthService().switchToDemoMode();
     KivoraService().resetToDefaults();
+    VerificationSessionService().resetForTests();
   });
 
   Future<void> settlePlugins(WidgetTester tester) async {
@@ -97,9 +99,16 @@ void main() {
         {'ssid': 'Branch-WiFi', 'bssid': null}
       ],
     });
+    final now = DateTime.now();
+    final id = await VerificationSessionService().save(
+        branchId: branchId,
+        title: 'Morning assembly',
+        startsAt: now.subtract(const Duration(minutes: 1)),
+        endsAt: now.add(const Duration(hours: 1)));
     await tester.pumpWidget(const ProviderScope(child: KivoraApp()));
     await tester.pumpAndSettle();
-    appRouter.go('/member/attendance/check-in');
+    appRouter.go('/member/attendance/check-in',
+        extra: CheckInTarget(sessionId: id, title: 'Morning assembly', endsAt: now.add(const Duration(hours: 1))));
     await tester.pumpAndSettle();
     expect(find.text('Branch Wi-Fi'), findsOneWidget);
     expect(find.text('Location (GPS)'), findsNothing);

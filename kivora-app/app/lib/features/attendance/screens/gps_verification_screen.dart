@@ -79,7 +79,7 @@ class _GpsVerificationScreenState extends State<GpsVerificationScreen> {
     return Scaffold(
       backgroundColor: KivoraColors.background,
       appBar: kivoraAppBar(context, 'GPS Verification',
-          onBack: () => context.canPop() ? context.pop() : context.go('/member/attendance/check-in')),
+          onBack: () => context.canPop() ? context.pop() : context.go('/member/check-in')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         Center(
           child: Container(
@@ -110,7 +110,7 @@ class _GpsVerificationScreenState extends State<GpsVerificationScreen> {
         const SizedBox(height: 24),
         KivoraButton(text: 'Check again', isOutline: true, onPressed: _busy ? null : _run),
         const SizedBox(height: 12),
-        KivoraButton(text: 'Continue to check-in', onPressed: () => context.go('/member/attendance/check-in')),
+        KivoraButton(text: 'Continue to check-in', onPressed: () => context.go('/member/check-in')),
       ]),
     );
   }
