@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../core/build_info.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/theme/kivora_theme.dart';
 import '../../../core/widgets/kivora_states.dart';
@@ -48,7 +49,11 @@ class AboutKivoraScreen extends StatelessWidget {
             builder: (_, snap) {
               final i = snap.data;
               return Text(
-                i == null ? '' : '${tr('Version')} ${i.version} (${i.buildNumber})',
+                i == null
+                    ? ''
+                    : '${tr('Version')} ${i.version} (${i.buildNumber})'
+                        '${kBuildStamp.isEmpty ? '' : '\n${tr('Build')} $kBuildStamp'}',
+                textAlign: TextAlign.center,
                 key: const Key('about-version'),
                 style: TextStyle(fontSize: 12.5, color: KivoraColors.textMuted),
               );

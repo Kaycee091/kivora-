@@ -38,3 +38,6 @@ blob-report/
 # Firebase service account keys (server secrets)
 *firebase-adminsdk*.json
 *service-account*.json
+
+# Mobile builds made by scripts/build-mobile.*
+dist/

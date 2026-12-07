@@ -43,3 +43,15 @@ android {
 flutter {
     source = "../.."
 }
+
+// Always recompile the Dart code. Flutter's Gradle task decides whether the
+// Dart code changed from build/app/intermediates/flutter/<mode>/flutter_build.d,
+// but it un-escapes spaces in Windows paths wrongly ("my\ projects"), so every
+// Dart file it watches looks missing and Gradle reports the task UP-TO-DATE.
+// The APK then silently ships the previously compiled app.so while the web
+// build (which calls `flutter assemble` directly) has the new code. Running the
+// task every time is cheap: `flutter assemble` underneath keeps its own correct
+// change tracking and only recompiles when the Dart sources really changed.
+tasks.matching { it.name.startsWith("compileFlutterBuild") }.configureEach {
+    outputs.upToDateWhen { false }
+}
